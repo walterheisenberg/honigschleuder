@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "author": "UI Test Honigschleuder",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "board-esp32-s3-devkitc-1", "id": "esp", "top": 20, "left": 0, "attrs": {} },
+    {
+      "type": "wokwi-ili9341",
+      "id": "lcd1",
+      "top": -14.3,
+      "left": 337.2,
+      "rotate": 90,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btn_prog",
+      "top": 246.2,
+      "left": 326.4,
+      "attrs": { "color": "yellow", "label": "PROG" }
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btn_start",
+      "top": 246.2,
+      "left": 422.4,
+      "attrs": { "color": "green", "label": "START" }
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btn_stopp",
+      "top": 246.2,
+      "left": 518.4,
+      "attrs": { "color": "red", "label": "STOPP" }
+    }
+  ],
+  "connections": [
+    [ "esp:TX", "$serialMonitor:RX", "", [] ],
+    [ "esp:RX", "$serialMonitor:TX", "", [] ],
+    [ "esp:3V3.1", "lcd1:VCC", "red", [] ],
+    [ "esp:GND.1", "lcd1:GND", "black", [] ],
+    [ "esp:10", "lcd1:CS", "yellow", [] ],
+    [ "esp:9", "lcd1:RST", "orange", [] ],
+    [ "esp:8", "lcd1:D/C", "green", [] ],
+    [ "esp:11", "lcd1:MOSI", "blue", [] ],
+    [ "esp:12", "lcd1:SCK", "purple", [] ],
+    [ "esp:13", "lcd1:MISO", "gray", [] ],
+    [ "esp:3V3.1", "lcd1:LED", "red", [] ],
+    [ "esp:4", "btn_prog:1.l", "gold", [] ],
+    [ "esp:GND.2", "btn_prog:2.l", "black", [] ],
+    [ "esp:5", "btn_start:1.l", "green", [] ],
+    [ "esp:GND.2", "btn_start:2.l", "black", [] ],
+    [ "esp:6", "btn_stopp:1.l", "red", [] ],
+    [ "esp:GND.2", "btn_stopp:2.l", "black", [] ]
+  ],
+  "dependencies": {}
+}

@@ -1,0 +1,66 @@
+// =====================================================================
+// Datei: programme.h
+// Alle Schleuderprogramme, Phasen und Geschwindigkeitsstufen
+// =====================================================================
+
+#ifndef PROGRAMME_H
+#define PROGRAMME_H
+
+struct Schritt {
+  int drehzahl;             // 0 bis 100 %
+  int richtung;             // 0 = Pause/Auslauf, 1 = Rechts, -1 = Links
+  unsigned long dauerSek;   // Dauer in Sekunden
+};
+
+// Programm 1: Schonend (fuer empfindliche / volle Waben)
+const Schritt prog1[] = {
+  { 30,  1, 5 },
+  {  0,  0, 3 },
+  { 35, -1, 5 },
+  { 60, -1, 6 },
+  {  0,  0, 3 },
+  { 65,  1, 6 }
+};
+
+// Programm 2: Standard Selbstwende
+const Schritt prog2[] = {
+  { 35,  1, 5 },
+  {  0,  0, 3 },
+  { 40, -1, 5 },
+  { 80, -1, 6 },
+  {  0,  0, 3 },
+  { 80,  1, 6 }
+};
+
+// Programm 3: Zaehfluessiger Honig
+const Schritt prog3[] = {
+  { 40,  1, 5 },
+  {  0,  0, 3 },
+  { 45, -1, 5 },
+  { 90, -1, 8 },
+  {  0,  0, 3 },
+  { 90,  1, 8 }
+};
+
+// Zusammenfassung der Automatik-Programme
+const Schritt* programme[] = { prog1, prog2, prog3 };
+const int schrittAnzahl[]  = { 6, 6, 6 };
+const int ANZAHL_AUTO_PROG = 3;
+
+// Menue-Namen (0..2 = Automatik, 3 = Manuell, 4 = Programm-Info)
+const char* modusNamen[]   = {
+  "1: SCHONEND",
+  "2: STANDARD",
+  "3: ZAEH / STARK",
+  "4: MANUELL",
+  "5: PROG-INFO"
+};
+const int ANZAHL_MODI      = 5;
+const int MODUS_MANUELL    = 3;
+const int MODUS_INFO       = 4;
+
+// Geschwindigkeitsstufen im Manuellen Modus (startet bei Index 0 = 30 %)
+const int manuellStufen[]  = { 30, 45, 60, 75, 90, 100 };
+const int ANZAHL_STUFEN    = 6;
+
+#endif
