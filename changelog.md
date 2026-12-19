@@ -1,6 +1,20 @@
 # Changelog – Honigschleuder Steuerung (ESP32-S3 & LVGL 9)
 
-Alle wichtigen Änderungen an der Benutzeroberfläche und Steuerungslogik der automatischen Honigschleuder für die **Imkerei Lindlein**.
+Alle wichtigen Änderungen an der Benutzeroberfläche und Steuerungslogik der automatischen Honigschleuder.
+
+
+---
+
+## [v0.4.6.1] – Aktuell
+### Geändert & Verbessert
+- **Kompakte 12px-Schrift in `5: PROG-INFO`:** Die Schriftgröße in der Programmübersicht wurde auf `LV_FONT_MONTSERRAT_12` reduziert und die Zeilenaufteilung (8 Zeilen pro Seite) so angepasst, dass jeweils ein komplettes Programm inklusive aller Phasen vollständig auf eine Seite passt.
+
+---
+
+## [v0.4.6]
+### Geändert & Bereinigt
+- **„TEMPO“-Label bei Pause ausgeblendet:** Während der Pause wird das kleine Label `TEMPO` unter dem Schriftzug `PAUSE` im Tacho ausgeblendet und beim Fortsetzen wieder eingeblendet.
+- **Sauberer Header in der Programmauswahl:** In der Auswahlansicht wird oben rechts nur noch die ausgeschriebene Phasenanzahl (`6 Phasen`) ohne angehängte Versionsnummer angezeigt.
 
 ---
 
