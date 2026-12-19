@@ -1,6 +1,6 @@
 // =====================================================================
 // Honigschleuder Steuerung - Display UI
-// Version: 0.4.5 (Flanken-Erkennung fuer Taster -> Pause/Start 100% zuverlaessig)
+// Version: 0.4.6.1 (Kompakte 12px-Schrift in PROG-INFO, 8 Zeilen/Seite)
 // =====================================================================
 
 #include <Arduino.h>
@@ -13,7 +13,7 @@
 #include "farben.h"
 #include "programme.h"
 
-#define FW_VERSION "0.4.5"
+#define FW_VERSION "0.4.6.1"
 
 // --- DISPLAY PINS (ESP32-S3) ---
 #define TFT_CS   10
@@ -56,8 +56,8 @@ int manuellVorwahlRichtung = 1;   // 1 = Rechts, -1 = Links
 int manuellStufenIndex = 0;       // Startet bei 30 %
 int manuellAktivRichtung = 0;     // 0 = Stopp, 1 = Rechts, -1 = Links
 
-// Programm-Info Scroll-Position (Seitenweise: 7 Zeilen pro Seite)
-const int INFO_SEITEN_ZEILEN = 7;
+// Programm-Info Scroll-Position (Seitenweise: 8 Zeilen pro Seite)
+const int INFO_SEITEN_ZEILEN = 8;
 int infoScrollZeile = 0;
 int infoGesamtZeilen = 0;
 
@@ -215,7 +215,7 @@ unsigned long berechneGesamtRestSek(int modusIdx, int aktSchritt, unsigned long 
   return rest;
 }
 
-// Baut den seitenweise blaetterbaren Text fuer "5: PROG-INFO" zusammen
+// Baut den seitenweise blaetterbaren Text fuer "5: PROG-INFO" zusammen (8 Zeilen pro Seite)
 String baueProgrammInfoText() {
   String alleZeilen[45];
   int z = 0;
@@ -433,7 +433,7 @@ void erstelleUI() {
   lv_obj_set_style_text_font(lbl_gesamt_zeit, &lv_font_montserrat_14, 0);
   lv_obj_align(lbl_gesamt_zeit, LV_ALIGN_BOTTOM_MID, 0, 0);
 
-  // 3c. Programm-Info Karte (Menuepunkt 5: PROG-INFO)
+  // 3c. Programm-Info Karte (Menuepunkt 5: PROG-INFO, kompakte 12px Schrift)
   card_info = lv_obj_create(scr);
   lv_obj_set_size(card_info, 308, 164);
   lv_obj_align(card_info, LV_ALIGN_TOP_MID, 0, 39);
@@ -444,7 +444,7 @@ void erstelleUI() {
   lv_obj_add_flag(card_info, LV_OBJ_FLAG_HIDDEN);
 
   lbl_info_text = lv_label_create(card_info);
-  lv_obj_set_style_text_font(lbl_info_text, &lv_font_montserrat_14, 0);
+  lv_obj_set_style_text_font(lbl_info_text, &lv_font_montserrat_12, 0);
   lv_obj_set_style_text_line_space(lbl_info_text, 4, 0);
   lv_obj_align(lbl_info_text, LV_ALIGN_TOP_LEFT, 0, 0);
 
@@ -535,6 +535,9 @@ void aktualisiereUI() {
   lastRestSek = phaseRestSek;
 
   lv_label_set_text(lbl_modus, modusNamen[ausgewaehlterModus]);
+
+  // Standardmaessig TEMPO-Label einblenden (wird nur bei Pause ausgeblendet)
+  lv_obj_remove_flag(lbl_speed_sub, LV_OBJ_FLAG_HIDDEN);
 
   // --- ZUSTAND: MENUEPUNKT 5 (PROGRAMM-INFO UEBERSICHT, SEITENWEISE) ---
   if (ausgewaehlterModus == MODUS_INFO) {
@@ -634,7 +637,7 @@ void aktualisiereUI() {
     lv_label_set_text_fmt(lbl_gauge_phasezeit, "Phase 1: %lu:%02lu",
                           programme[ausgewaehlterModus][0].dauerSek / 60,
                           programme[ausgewaehlterModus][0].dauerSek % 60);
-    lv_label_set_text_fmt(lbl_schritt_info, "%d Ph. v%s", schrittAnzahl[ausgewaehlterModus], FW_VERSION);
+    lv_label_set_text_fmt(lbl_schritt_info, "%d Phasen", schrittAnzahl[ausgewaehlterModus]);
     setzeStatusFarbe(aktFarben.statusReady, false);
     lv_label_set_text(lbl_status, "STATUS");
     setzeRichtungAnzeige(0, "BEREIT");
@@ -659,6 +662,7 @@ void aktualisiereUI() {
   if (pausiert) {
     lv_arc_set_value(arc_speed, 0);
     lv_label_set_text(lbl_speed, "PAUSE");
+    lv_obj_add_flag(lbl_speed_sub, LV_OBJ_FLAG_HIDDEN);
     setzeStatusFarbe(aktFarben.statusPause, true);
     lv_label_set_text(lbl_status, "PAUSIERT");
     setzeRichtungAnzeige(0, "Angehalten");
