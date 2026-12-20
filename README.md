@@ -2,7 +2,7 @@
 
 Moderne, gut ablesbare Benutzeroberfläche und Ablaufsteuerung für eine **Selbstwende-Honigschleuder** auf Basis eines **ESP32-S3** und eines **320×240 ILI9341-Farbdisplays** (LVGL 9) – entwickelt für die **Imkerei Lindlein**.
 
-Aktuelle Version: **`v0.5.1`** (siehe [`changelog.md`](changelog.md))
+Aktuelle Version: **`v0.5.2`** (siehe [`changelog.md`](changelog.md))
 
 ---
 
@@ -95,7 +95,7 @@ honigschleuder/
 * **Grün (OEFFNEN):** Öffnet das manuelle Untermenü.
 * **Gelb (RICHTUNG):** Wählt im Stand zwischen RECHTS und LINKS (kurzer Druck).
 * **Gelb lang (TIMER):** Ein langer Druck (ca. 0,6 s) schaltet den Timer durch (Vorgabe: `AUS` → `2:00` → `3:00` → `5:00`, einstellbar in `programme.h`). Der Hinweis `Gelb lang: Timer` steht unter dem Tacho.
-* **Grün (START):** Startet die Schleuder in der gewählten Richtung mit 30 % Drehzahl. Ist ein Timer gewählt, zeigt die große Kachel die Restzeit.
+* **Grün (START):** Startet die Schleuder in der gewählten Richtung mit 30 % Drehzahl. Die große Kachel zeigt mit gewähltem Timer die Restzeit (rückwärts), ohne Timer die Laufzeit (hochzählend); darunter steht das aktuelle Tempo in Prozent.
 * **Gelb (TEMPO +):** Wählt während des Laufs die nächste Stufe. Die Drehzahl ändert sich erst nach einem **3-Sekunden-Countdown** (`Tempo 45% in 3s` unter dem Tacho). Jeder weitere Druck wählt die nächste Stufe und startet den Countdown neu. Nach 100 % folgt wieder 30 %.
 * **Grün (ABBRUCH):** Verwirft während des Countdowns die gewählte Stufe, die Drehzahl bleibt unverändert.
 * **Rot (STOPP / ZURUECK):** Hält den Motor an; ein zweiter Druck verlässt das Untermenü.

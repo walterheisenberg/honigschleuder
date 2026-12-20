@@ -5,7 +5,13 @@ Alle wichtigen Änderungen an der Benutzeroberfläche und Steuerungslogik der au
 
 ---
 
-## [v0.5.1] – Aktuell
+## [v0.5.2] – Aktuell
+### Geändert
+- **Handbetrieb ohne Stufen-/Phasenanzeige:** Die Anzeige `STUFE 1/6` (bzw. `Stufe 1/6 30%` in der kleinen Zeile) ist entfallen, da sie wie ein Phasenzähler wirkte. Stattdessen zeigt die große Kachel ohne Timer die **Laufzeit** (hochzählend, `LAUFZEIT 0:42`) und mit Timer wie bisher die **Restzeit**. Die kleine Zeile zeigt nur noch `Tempo: 45%`.
+
+---
+
+## [v0.5.1]
 ### Geändert
 - **Tempo-Countdown im Handbetrieb:** Ein Druck auf Gelb (`TEMPO +`) erhöht die Drehzahl nicht mehr sofort. Stattdessen läuft ein **3-Sekunden-Countdown** (`Tempo 45% in 3s` unter dem Tacho), danach wird die Wunschstufe übernommen. Jeder weitere Gelb-Druck setzt die nächste Stufe und startet den Countdown **neu**; so lassen sich mehrere Stufen auf einmal überspringen. Der Umlauf von 100 % auf 30 % bleibt erhalten, läuft aber über denselben Countdown.
 - **Grün = `ABBRUCH` während des Countdowns:** Verwirft die Wunschstufe, die Drehzahl bleibt unverändert.

@@ -1,6 +1,6 @@
 // =====================================================================
 // Honigschleuder Steuerung - Display UI
-// Version: 0.5.1 (Tempo-Countdown im Handbetrieb, Entprellung beim Loslassen)
+// Version: 0.5.2 (Handbetrieb: Laufzeit statt Stufenanzeige)
 // =====================================================================
 
 #include <Arduino.h>
@@ -14,7 +14,7 @@
 #include "farben.h"
 #include "programme.h"
 
-#define FW_VERSION "0.5.1"
+#define FW_VERSION "0.5.2"
 
 // --- DISPLAY PINS (ESP32-S3) ---
 #define TFT_CS   10
@@ -64,6 +64,7 @@ bool manuellMitTimer = false;     // Timer fuer den aktuellen Lauf aktiv
 unsigned long manuellTimerEnde = 0; // millis()-Zeitpunkt, an dem der Timer ablaeuft
 int manuellWunschIdx = -1;        // gewuenschte Tempo-Stufe waehrend des Countdowns (-1 = keine)
 unsigned long manuellWunschEnde = 0; // millis()-Zeitpunkt, an dem die Wunschstufe uebernommen wird
+unsigned long manuellStartMillis = 0; // millis()-Zeitpunkt des Starts (fuer die Laufzeit)
 
 // SETUP-Menue (Menuepunkt 6)
 const int SETUP_ZEILEN = 3;
@@ -701,6 +702,8 @@ void aktualisiereUI() {
   } else if (laeuft && ausgewaehlterModus == MODUS_MANUELL && manuellMitTimer) {
     long restMs = (long)(manuellTimerEnde - millis());
     restSek = (restMs > 0) ? ((unsigned long)restMs + 999) / 1000 : 0;
+  } else if (laeuft && ausgewaehlterModus == MODUS_MANUELL) {
+    restSek = (millis() - manuellStartMillis) / 1000;   // ohne Timer: Laufzeit hochzaehlen
   }
 
   // Countdown bis zur Uebernahme der Wunschstufe (Handbetrieb)
@@ -864,15 +867,10 @@ void aktualisiereUI() {
       if (manuellWunschIdx >= 0) {
         lv_label_set_text_fmt(lbl_gauge_phasezeit, "Tempo %d%% in %lus", manuellStufen[manuellWunschIdx], wunschSek);
       }
-      if (manuellMitTimer) {
-        lv_label_set_text(lbl_zeit_titel, "RESTZEIT");
-        lv_label_set_text_fmt(lbl_zeit, "%lu:%02lu", restSek / 60, restSek % 60);
-        lv_label_set_text_fmt(lbl_gesamt_zeit, "Stufe %d/%d  %d%%", manuellStufenIndex + 1, ANZAHL_STUFEN, zielTempo);
-      } else {
-        lv_label_set_text(lbl_zeit_titel, "STUFE");
-        lv_label_set_text_fmt(lbl_zeit, "%d/%d", manuellStufenIndex + 1, ANZAHL_STUFEN);
-        lv_label_set_text_fmt(lbl_gesamt_zeit, "Tempo: %d%%", zielTempo);
-      }
+      // Mit Timer: Restzeit rueckwaerts, ohne Timer: Laufzeit hochzaehlend
+      lv_label_set_text(lbl_zeit_titel, manuellMitTimer ? "RESTZEIT" : "LAUFZEIT");
+      lv_label_set_text_fmt(lbl_zeit, "%lu:%02lu", restSek / 60, restSek % 60);
+      lv_label_set_text_fmt(lbl_gesamt_zeit, "Tempo: %d%%", zielTempo);
       lv_obj_set_style_bg_color(bar_progress, lv_color_hex(aktFarben.arcRun), LV_PART_INDICATOR);
       lv_bar_set_value(bar_progress, zielTempo, LV_ANIM_OFF);
       setzeSoftkeys("TEMPO +", (manuellWunschIdx >= 0) ? "ABBRUCH" : "---", "STOPP");
@@ -1087,6 +1085,7 @@ void pruefeTaster() {
         manuellAktivRichtung = manuellVorwahlRichtung;
         laeuft = true;
         int timerSek = manuellTimerSekunden[manuellTimerIdx];
+        manuellStartMillis = millis();
         manuellMitTimer = (timerSek > 0);
         manuellTimerEnde = millis() + (unsigned long)timerSek * 1000UL;
         manuellWunschIdx = -1;
