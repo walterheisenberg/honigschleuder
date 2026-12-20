@@ -5,7 +5,19 @@ Alle wichtigen Änderungen an der Benutzeroberfläche und Steuerungslogik der au
 
 ---
 
-## [v0.6.0] – Aktuell
+## [v0.7.0] – Aktuell
+### Hinzugefügt
+- **Motor-Abschaltung beim Bremsen:** Beim Herunterfahren auf Stillstand wird der Motor unter **30 %** abgeschaltet, die Trommel läuft danach von selbst aus. Der Wert steht in `programme.h` (`MOTOR_ABSCHALT_SCHWELLE_PROZENT`). Tempo-Wechsel nach unten (z. B. 60 % → 45 %) sind davon nicht betroffen.
+- **Anzeige `AUSLAUF` → `BEREIT`:** Nach jedem Stopp (Programmende, Timer-Ende, Abbruch mit Rot) zeigt das Display **5 s** lang `AUSLAUF` mit Countdown (`BEREIT IN 5 s`), danach den Bereit-Zustand und einen Ton. Während des Auslaufs sind alle Tasten gesperrt. Die Dauer steht in `programme.h` (`AUSLAUF_ANZEIGE_SEK`).
+- **Ton bei `BEREIT`:** Nach regulärem Ende (Programm oder Timer) 3× Piepsen, nach Abbruch mit Rot ein langer, tieferer Ton. Beides gehört zur Einstellung `Ton Programmende` in `6: SETUP`.
+
+### Geändert
+- **Auslaufphasen auf 5 s:** Die Wende-Pausen (0 %) in allen drei Automatikprogrammen dauern jetzt 5 s statt 3 s. Die Gesamtlaufzeiten und die Anzeige in `5: PROG-INFO` ändern sich entsprechend.
+- **Kein `FERTIG!`-Bildschirm mehr:** Er wird durch den Ablauf `AUSLAUF` → `BEREIT` ersetzt. Das 3× Piepsen kommt jetzt erst am Ende des Auslaufs statt sofort beim Stopp.
+
+---
+
+## [v0.6.0]
 ### Hinzugefügt
 - **Zentrale Motorsteuerung (`motorSetze()`):** Die Ablaufsteuerung (Automatikprogramme, Handbetrieb, Pause, Stopp, Timer-Ende) gibt nur noch Soll-Drehzahl und -Richtung vor. Die Ansteuerung der echten Hardware (PWM für die Drehzahl, Ausgang für die Richtung) kommt später an eine einzige Stelle, in `motorHardwareSetze()`; bisher ist sie ein Platzhalter.
 - **Rampe für Anlauf, Tempo-Wechsel und Auslauf:** Die Drehzahl folgt der Vorgabe in Schritten von **5 % alle 200 ms** (0 → 100 % in 4 s). Das gilt für Start, Tempo-Wechsel, Pause/Weiter, Timer-Ende und Stopp durch Rot. Schrittgröße und Intervall stehen in `programme.h` (`RAMPE_SCHRITT_PROZENT`, `RAMPE_INTERVALL_MS`).

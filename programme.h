@@ -15,30 +15,30 @@ struct Schritt {
 // Programm 1: Schonend (fuer empfindliche / volle Waben)
 const Schritt prog1[] = {
   { 30,  1, 5 },
-  {  0,  0, 3 },
+  {  0,  0, 5 },
   { 35, -1, 5 },
   { 60, -1, 6 },
-  {  0,  0, 3 },
+  {  0,  0, 5 },
   { 65,  1, 6 }
 };
 
 // Programm 2: Standard Selbstwende
 const Schritt prog2[] = {
   { 35,  1, 5 },
-  {  0,  0, 3 },
+  {  0,  0, 5 },
   { 40, -1, 5 },
   { 80, -1, 6 },
-  {  0,  0, 3 },
+  {  0,  0, 5 },
   { 80,  1, 6 }
 };
 
 // Programm 3: Zaehfluessiger Honig
 const Schritt prog3[] = {
   { 40,  1, 5 },
-  {  0,  0, 3 },
+  {  0,  0, 5 },
   { 45, -1, 5 },
   { 90, -1, 8 },
-  {  0,  0, 3 },
+  {  0,  0, 5 },
   { 90,  1, 8 }
 };
 
@@ -87,6 +87,14 @@ const int MANUELL_TEMPO_WARTEZEIT_SEK = 3;
 // Sekunde, also 0 -> 100 % in 4 Sekunden.
 const int RAMPE_SCHRITT_PROZENT = 5;
 const unsigned long RAMPE_INTERVALL_MS = 200;
+
+// Beim Bremsen auf Stillstand wird der Motor unter dieser Drehzahl (in %)
+// abgeschaltet, die Trommel laeuft dann von selbst aus.
+const int MOTOR_ABSCHALT_SCHWELLE_PROZENT = 30;
+
+// Nach einem Stopp (Programmende, Timer-Ende, Abbruch) zeigt das Display
+// so viele SEKUNDEN lang AUSLAUF, danach BEREIT mit Ton. Tasten sind gesperrt.
+const int AUSLAUF_ANZEIGE_SEK = 5;
 
 
 #endif

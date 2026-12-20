@@ -1,6 +1,6 @@
 // =====================================================================
 // Honigschleuder Steuerung - Display UI
-// Version: 0.6.0 (Motorsteuerung mit Rampe, motorSetze() als zentrale Stelle)
+// Version: 0.7.0 (Motor-Abschaltung unter 30 %, Auslauf-Anzeige und Bereit-Ton)
 // =====================================================================
 
 #include <Arduino.h>
@@ -14,7 +14,7 @@
 #include "farben.h"
 #include "programme.h"
 
-#define FW_VERSION "0.6.0"
+#define FW_VERSION "0.7.0"
 
 // --- DISPLAY PINS (ESP32-S3) ---
 #define TFT_CS   10
@@ -65,6 +65,11 @@ unsigned long manuellTimerEnde = 0; // millis()-Zeitpunkt, an dem der Timer abla
 int manuellWunschIdx = -1;        // gewuenschte Tempo-Stufe waehrend des Countdowns (-1 = keine)
 unsigned long manuellWunschEnde = 0; // millis()-Zeitpunkt, an dem die Wunschstufe uebernommen wird
 unsigned long manuellStartMillis = 0; // millis()-Zeitpunkt des Starts (fuer die Laufzeit)
+
+// Auslauf nach Stopp (Anzeige AUSLAUF, danach BEREIT + Ton)
+bool auslaufAktiv = false;
+bool auslaufRegulaer = false;     // true = Programm/Timer regulaer beendet, false = Abbruch (Rot)
+unsigned long auslaufEnde = 0;    // millis()-Zeitpunkt, an dem der Auslauf endet
 
 // SETUP-Menue (Menuepunkt 6)
 const int SETUP_ZEILEN = 3;
@@ -679,6 +684,8 @@ void aktualisiereUI() {
   static int lastTimerIdx = -1;
   static int lastWunschIdx = -2;
   static unsigned long lastWunschSek = 999999;
+  static bool lastAuslauf = false;
+  static unsigned long lastAuslaufSek = 999999;
   static int lastInfoScroll = -1;
   static bool lastSetupSub = false;
   static int lastSetupZeile = -1;
@@ -713,6 +720,13 @@ void aktualisiereUI() {
     wunschSek = (wunschMs > 0) ? ((unsigned long)wunschMs + 999) / 1000 : 0;
   }
 
+  // Restzeit des Auslaufs in Sekunden
+  unsigned long auslaufSek = 0;
+  if (auslaufAktiv) {
+    long auslaufMs = (long)(auslaufEnde - millis());
+    auslaufSek = (auslaufMs > 0) ? ((unsigned long)auslaufMs + 999) / 1000 : 0;
+  }
+
   if (!konzeptGeaendert &&
       ausgewaehlterModus == lastModus &&
       laeuft == lastLaeuft &&
@@ -726,6 +740,8 @@ void aktualisiereUI() {
       manuellTimerIdx == lastTimerIdx &&
       manuellWunschIdx == lastWunschIdx &&
       wunschSek == lastWunschSek &&
+      auslaufAktiv == lastAuslauf &&
+      auslaufSek == lastAuslaufSek &&
       infoScrollZeile == lastInfoScroll &&
       setupUntermenue == lastSetupSub &&
       setupZeile == lastSetupZeile &&
@@ -747,6 +763,8 @@ void aktualisiereUI() {
   lastTimerIdx = manuellTimerIdx;
   lastWunschIdx = manuellWunschIdx;
   lastWunschSek = wunschSek;
+  lastAuslauf = auslaufAktiv;
+  lastAuslaufSek = auslaufSek;
   lastInfoScroll = infoScrollZeile;
   lastSetupSub = setupUntermenue;
   lastSetupZeile = setupZeile;
@@ -796,28 +814,22 @@ void aktualisiereUI() {
 
   unsigned long gesamtDauer = berechneGesamtDauerSek(ausgewaehlterModus);
 
-  // Zustand: Programm fertig (Automatik) bzw. Timer abgelaufen (Handbetrieb)
-  if (fertigMeldung) {
-    bool handFertig = (ausgewaehlterModus == MODUS_MANUELL);
+  // Zustand: Auslauf nach Stopp (Programmende, Timer-Ende oder Abbruch)
+  if (auslaufAktiv) {
     lv_arc_set_value(arc_speed, 0);
     lv_label_set_text(lbl_speed, "0%");
-    lv_label_set_text(lbl_gauge_phasezeit, handFertig ? "" : "Phase: 0:00");
-    lv_label_set_text(lbl_schritt_info, "ENDE");
-    setzeStatusFarbe(aktFarben.statusRun, true);
-    lv_label_set_text(lbl_status, "FERTIG!");
-    setzeRichtungAnzeige(0, handFertig ? "Timer um" : "Waben raus");
-    lv_label_set_text(lbl_zeit_titel, "RESTZEIT");
-    lv_label_set_text(lbl_zeit, "0:00");
-    if (handFertig) {
-      int fertigSek = manuellTimerSekunden[manuellTimerIdx];
-      lv_label_set_text_fmt(lbl_gesamt_zeit, "Timer: %d:%02d", fertigSek / 60, fertigSek % 60);
-    } else {
-      lv_label_set_text_fmt(lbl_gesamt_zeit, "Gesamt: %lu:%02lu", gesamtDauer / 60, gesamtDauer % 60);
-    }
-    lv_obj_set_style_bg_color(bar_progress, lv_color_hex(aktFarben.arcRun), LV_PART_INDICATOR);
-    lv_bar_set_value(bar_progress, 100, LV_ANIM_OFF);
-    if (handFertig) setzeSoftkeys("RICHTUNG", "NEU", "ZURUECK");
-    else setzeSoftkeys("MODUS", "NEU", "RESET");
+    lv_label_set_text(lbl_gauge_phasezeit, "");
+    lv_label_set_text(lbl_schritt_info, "STOPP");
+    setzeStatusFarbe(aktFarben.statusStop, true);
+    lv_label_set_text(lbl_status, "AUSLAUF");
+    setzeRichtungAnzeige(0, "Laeuft aus");
+    lv_label_set_text(lbl_zeit_titel, "BEREIT IN");
+    lv_label_set_text_fmt(lbl_zeit, "%lu s", auslaufSek);
+    lv_label_set_text(lbl_gesamt_zeit, "Bitte warten");
+    lv_obj_set_style_bg_color(bar_progress, lv_color_hex(aktFarben.arcStop), LV_PART_INDICATOR);
+    int auslaufFortschritt = 100 - (int)(auslaufSek * 100 / AUSLAUF_ANZEIGE_SEK);
+    lv_bar_set_value(bar_progress, constrain(auslaufFortschritt, 0, 100), LV_ANIM_OFF);
+    setzeSoftkeys("---", "---", "---");
     return;
   }
 
@@ -949,6 +961,8 @@ void aktualisiereUI() {
 // RAMPE_INTERVALL_MS, beides in programme.h einstellbar).
 // Ein Richtungswechsel erfolgt nie bei laufender Trommel: erst auf 0 %
 // herunterfahren, dann umschalten, dann wieder hochfahren.
+// Beim Bremsen auf 0 % wird unter MOTOR_ABSCHALT_SCHWELLE_PROZENT der Motor
+// abgeschaltet, die Trommel laeuft dann von selbst aus.
 // =====================================================================
 int motorSollDrehzahl = 0;   // Ziel in Prozent (0..100)
 int motorSollRichtung = 0;   // 1 = Rechts, -1 = Links, 0 = keine
@@ -1012,7 +1026,10 @@ void motorUpdate() {
   if (motorIstDrehzahl < ziel) {
     motorIstDrehzahl = min(ziel, motorIstDrehzahl + RAMPE_SCHRITT_PROZENT);
   } else if (motorIstDrehzahl > ziel) {
-    motorIstDrehzahl = max(ziel, motorIstDrehzahl - RAMPE_SCHRITT_PROZENT);
+    int neu = max(ziel, motorIstDrehzahl - RAMPE_SCHRITT_PROZENT);
+    // Beim Bremsen auf Stillstand: unter der Schwelle den Motor abschalten
+    if (ziel == 0 && neu < MOTOR_ABSCHALT_SCHWELLE_PROZENT) neu = 0;
+    motorIstDrehzahl = neu;
   }
 
   static int zuletztDrehzahl = -1;
@@ -1024,6 +1041,38 @@ void motorUpdate() {
   }
 }
 // MOTOR-END
+
+// =====================================================================
+// AUSLAUF NACH STOPP
+// Nach jedem Stopp (Programmende, Timer-Ende, Abbruch mit Rot) zeigt das
+// Display AUSLAUF_ANZEIGE_SEK Sekunden lang AUSLAUF, danach BEREIT mit Ton.
+// Waehrend des Auslaufs sind die Tasten gesperrt.
+// =====================================================================
+void starteAuslauf() {
+  auslaufAktiv = true;
+  auslaufRegulaer = fertigMeldung;   // gesetzt bei Programmende bzw. Timer-Ende
+  auslaufEnde = millis() + (unsigned long)AUSLAUF_ANZEIGE_SEK * 1000UL;
+}
+
+// Ton beim Wechsel zu BEREIT (Setup: "Ton Programmende")
+void bereitSignal(bool regulaer) {
+  if (!tonEnde) return;
+  if (regulaer) {
+    endeSignal();             // regulaeres Ende: 3x Piepsen
+  } else {
+    buzzerPush(1800, 500);    // Abbruch mit Rot: ein langer, tieferer Ton
+  }
+}
+
+void auslaufUpdate() {
+  if (!auslaufAktiv) return;
+  if ((long)(millis() - auslaufEnde) >= 0) {
+    auslaufAktiv = false;
+    fertigMeldung = false;
+    bereitSignal(auslaufRegulaer);
+    auslaufRegulaer = false;
+  }
+}
 
 // Haelt den Motor im Handbetrieb an und loescht den Timer
 void stoppeManuell() {
@@ -1047,8 +1096,7 @@ void pruefeManuellTimer() {
   // Laufzeit-Timer abgelaufen: stoppen und 3x piepen
   if (manuellMitTimer && (long)(millis() - manuellTimerEnde) >= 0) {
     stoppeManuell();
-    fertigMeldung = true;
-    endeSignal();
+    fertigMeldung = true;   // regulaeres Ende (bestimmt den Ton nach dem Auslauf)
   }
 }
 
@@ -1072,6 +1120,15 @@ void pruefeTaster() {
   bool aktStopp = digitalRead(PIN_BTN_STOPP);
   bool aktProg  = digitalRead(PIN_BTN_PROG);
   bool aktStart = digitalRead(PIN_BTN_START);
+
+  // Waehrend des Auslaufs sind alle Tasten gesperrt
+  if (auslaufAktiv) {
+    gelbVerzoegert = false;
+    lastStateStopp = aktStopp;
+    lastStateProg = aktProg;
+    lastStateStart = aktStart;
+    return;
+  }
 
   // --- ROT: Nur bei Uebergang HIGH -> LOW (Neuer Tastendruck!) ---
   if (aktStopp == LOW && lastStateStopp == HIGH && (jetzt - lastDebounceStopp > 150)) {
@@ -1208,8 +1265,7 @@ void ausfuehrenAutomatik() {
     aktuellerSchritt++;
     if (aktuellerSchritt >= schrittAnzahl[ausgewaehlterModus]) {
       laeuft = false;
-      fertigMeldung = true;
-      endeSignal();
+      fertigMeldung = true;   // regulaeres Ende (bestimmt den Ton nach dem Auslauf)
     } else {
       schrittStartMillis = millis();
     }
@@ -1257,6 +1313,15 @@ void loop() {
     ausfuehrenAutomatik();
   }
   pruefeManuellTimer();
+
+  // Stopp erkannt (Programmende, Timer-Ende, Rot): Auslauf starten
+  static bool laeuftVorher = false;
+  if (laeuftVorher && !laeuft && ausgewaehlterModus <= MODUS_MANUELL) {
+    starteAuslauf();
+  }
+  laeuftVorher = laeuft;
+  auslaufUpdate();
+
   motorZielAusZustand();
   motorUpdate();
   buzzerUpdate();

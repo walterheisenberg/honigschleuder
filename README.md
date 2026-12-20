@@ -2,7 +2,7 @@
 
 Moderne, gut ablesbare Benutzeroberfläche und Ablaufsteuerung für eine **Selbstwende-Honigschleuder** auf Basis eines **ESP32-S3** und eines **320×240 ILI9341-Farbdisplays** (LVGL 9) – entwickelt für die **Imkerei Lindlein**.
 
-Aktuelle Version: **`v0.6.0`** (siehe [`changelog.md`](changelog.md))
+Aktuelle Version: **`v0.7.0`** (siehe [`changelog.md`](changelog.md))
 
 ---
 
@@ -19,6 +19,7 @@ Aktuelle Version: **`v0.6.0`** (siehe [`changelog.md`](changelog.md))
   * Laufzeiten (Sekunden), Prozentstufen und Countdown-Dauer stehen in `programme.h` und sind dort frei änderbar.
 * **Motorsteuerung mit Rampe:**
   * Alle Drehzahl-Änderungen (Start, Tempo-Wechsel, Pause, Stopp, Timer-Ende) laufen als Rampe, Vorgabe **5 % alle 200 ms** (0 → 100 % in 4 s), einstellbar in `programme.h`.
+  * Beim Bremsen auf Stillstand wird der Motor unter **30 %** abgeschaltet, die Trommel läuft aus (einstellbar in `programme.h`).
   * Ein Richtungswechsel erfolgt nur im Stillstand: erst auf 0 % herunterfahren, umschalten, wieder hochfahren.
   * Die Hardware-Ansteuerung (PWM und Richtung) ist als Platzhalter `motorHardwareSetze()` vorbereitet und noch nicht verdrahtet.
 * **Programm-Übersicht (`5: PROG-INFO`):**
@@ -29,7 +30,7 @@ Aktuelle Version: **`v0.6.0`** (siehe [`changelog.md`](changelog.md))
   * Alle Einstellungen bleiben nach dem Ausschalten erhalten.
 * **Akustischer Signalgeber (Piezo-Buzzer):**
   * Kurzer Klick bei jedem Tastendruck.
-  * **3× Piepsen** am Programmende (`FERTIG!`) und beim Ablauf des Timers im Handbetrieb.
+  * Nach jedem Stopp zeigt das Display 5 s lang `AUSLAUF`, danach `BEREIT` mit Ton: **3× Piepsen** nach regulärem Ende (Programm oder Timer), **ein langer Ton** nach Abbruch mit Rot.
 * **Kontraststarke Fernablesbarkeit:**
   * Großer Drehzahl-Tacho (`Arc`), extra große `48px`-Restzeitanzeige, Phasen-Restzeit unter dem Tacho, große Richtungspfeile und farbige Softkey-Anzeigen am unteren Bildschirmrand.
   * Zwei umschaltbare Farbkonzepte in `farben.h` (**Tageslicht / E-Ink** und **Industrie-Ampel**), im Betrieb über `6: SETUP` wählbar.
@@ -92,7 +93,7 @@ honigschleuder/
 
 * **Gelb (PROGRAMM):** Wechselt zwischen den Menüpunkten (1: SCHONEND → 2: STANDARD → 3: ZAEH / STARK → 4: MANUELL → 5: PROG-INFO → 6: SETUP).
 * **Grün (START):** Startet das gewählte Programm. Während des Laufs schaltet Grün zwischen PAUSE und WEITER um.
-* **Rot (STOPP):** Stoppt das laufende Programm sofort und setzt es zurück.
+* **Rot (STOPP):** Stoppt das laufende Programm und setzt es zurück. Danach zeigt das Display 5 s `AUSLAUF` (Tasten gesperrt), dann `BEREIT`.
 
 ### 2. Manueller Betrieb (4: MANUELL)
 
@@ -103,7 +104,7 @@ honigschleuder/
 * **Gelb (TEMPO +):** Wählt während des Laufs die nächste Stufe. Die Drehzahl ändert sich erst nach einem **3-Sekunden-Countdown** (`Tempo 45% in 3s` unter dem Tacho). Jeder weitere Druck wählt die nächste Stufe und startet den Countdown neu. Nach 100 % folgt wieder 30 %.
 * **Grün (ABBRUCH):** Verwirft während des Countdowns die gewählte Stufe, die Drehzahl bleibt unverändert.
 * **Rot (STOPP / ZURUECK):** Hält den Motor an; ein zweiter Druck verlässt das Untermenü.
-* **Timer abgelaufen:** Die Schleuder stoppt selbstständig, der Buzzer piept 3× und `FERTIG!` erscheint. Mit Grün (`NEU`) geht es erneut los, mit Rot (`ZURUECK`) zurück zum Menü.
+* **Timer abgelaufen:** Die Schleuder stoppt selbstständig, es folgt `AUSLAUF` (5 s) und danach `BEREIT` mit 3× Piepsen.
 
 ### 3. Programm-Info (5: PROG-INFO)
 
@@ -122,8 +123,9 @@ honigschleuder/
 | Ereignis | Signal | Abschaltbar in SETUP |
 | :--- | :--- | :--- |
 | Tastendruck | Kurzer Klick | `Ton Tastendruck` |
-| Programmende (`FERTIG!`) | 3× Piepsen | `Ton Programmende` |
-| Timer-Ende im Handbetrieb | 3× Piepsen | `Ton Programmende` |
+| `BEREIT` nach regulärem Programmende (nach 5 s Auslauf) | 3× Piepsen | `Ton Programmende` |
+| `BEREIT` nach Timer-Ende im Handbetrieb (nach 5 s Auslauf) | 3× Piepsen | `Ton Programmende` |
+| `BEREIT` nach Abbruch mit Rot (nach 5 s Auslauf) | Ein langer Ton | `Ton Programmende` |
 
 ---
 
