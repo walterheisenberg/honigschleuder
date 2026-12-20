@@ -2,7 +2,7 @@
 
 Moderne, gut ablesbare Benutzeroberfläche und Ablaufsteuerung für eine **Selbstwende-Honigschleuder** auf Basis eines **ESP32-S3** und eines **320×240 ILI9341-Farbdisplays** (LVGL 9) – entwickelt für die **Imkerei Lindlein**.
 
-Aktuelle Version: **`v0.7.0`** (siehe [`changelog.md`](changelog.md))
+Aktuelle Version: **`v0.7.1`** (siehe [`changelog.md`](changelog.md))
 
 ---
 
@@ -30,7 +30,8 @@ Aktuelle Version: **`v0.7.0`** (siehe [`changelog.md`](changelog.md))
   * Alle Einstellungen bleiben nach dem Ausschalten erhalten.
 * **Akustischer Signalgeber (Piezo-Buzzer):**
   * Kurzer Klick bei jedem Tastendruck.
-  * Nach jedem Stopp zeigt das Display 5 s lang `AUSLAUF`, danach `BEREIT` mit Ton: **3× Piepsen** nach regulärem Ende (Programm oder Timer), **ein langer Ton** nach Abbruch mit Rot.
+  * Nach jedem Stopp zeigt das Display 5 s lang `AUSLAUF`, danach `BEREIT` mit **3× Piepen** (immer, auch nach Abbruch mit Rot).
+  * Weitere Signale: Start-Doppelton, Stopp-Ton (fallender Doppelton bzw. langer tiefer Ton bei Abbruch mit Rot) und Doppelklick bei Tempo-Übernahme.
 * **Kontraststarke Fernablesbarkeit:**
   * Großer Drehzahl-Tacho (`Arc`), extra große `48px`-Restzeitanzeige, Phasen-Restzeit unter dem Tacho, große Richtungspfeile und farbige Softkey-Anzeigen am unteren Bildschirmrand.
   * Zwei umschaltbare Farbkonzepte in `farben.h` (**Tageslicht / E-Ink** und **Industrie-Ampel**), im Betrieb über `6: SETUP` wählbar.
@@ -104,7 +105,7 @@ honigschleuder/
 * **Gelb (TEMPO +):** Wählt während des Laufs die nächste Stufe. Die Drehzahl ändert sich erst nach einem **3-Sekunden-Countdown** (`Tempo 45% in 3s` unter dem Tacho). Jeder weitere Druck wählt die nächste Stufe und startet den Countdown neu. Nach 100 % folgt wieder 30 %.
 * **Grün (ABBRUCH):** Verwirft während des Countdowns die gewählte Stufe, die Drehzahl bleibt unverändert.
 * **Rot (STOPP / ZURUECK):** Hält den Motor an; ein zweiter Druck verlässt das Untermenü.
-* **Timer abgelaufen:** Die Schleuder stoppt selbstständig, es folgt `AUSLAUF` (5 s) und danach `BEREIT` mit 3× Piepsen.
+* **Timer abgelaufen:** Die Schleuder stoppt selbstständig, es folgt ein fallender Doppelton, `AUSLAUF` (5 s) und danach `BEREIT` mit 3× Piepen.
 
 ### 3. Programm-Info (5: PROG-INFO)
 
@@ -122,6 +123,16 @@ honigschleuder/
 
 | Ereignis | Signal | Abschaltbar in SETUP |
 | :--- | :--- | :--- |
+| Tastendruck | Kurzer Klick | `Ton Tastendruck` |
+| Start eines Programms oder des Handbetriebs | Aufsteigender Doppelton | `Ton Tastendruck` |
+| Tempo übernommen (nach 3-s-Countdown) | Doppelklick | `Ton Tastendruck` |
+| Beginn des Auslaufs nach regulärem Ende (Programm oder Timer) | Fallender Doppelton | `Ton Programmende` |
+| Beginn des Auslaufs nach Abbruch mit Rot | Ein langer, tiefer Ton | `Ton Programmende` |
+| `BEREIT` (nach 5 s Auslauf), immer | 3× Piepen | `Ton Programmende` |
+
+Die Tonhöhen lassen sich im Sketch am Anfang des Buzzer-Blocks ändern (`TON_…_HZ`). Beim passiven Piezo klingen tiefe Töne leiser, am lautesten ist er bei etwa 2 bis 4 kHz.
+
+--- | :--- | :--- |
 | Tastendruck | Kurzer Klick | `Ton Tastendruck` |
 | `BEREIT` nach regulärem Programmende (nach 5 s Auslauf) | 3× Piepsen | `Ton Programmende` |
 | `BEREIT` nach Timer-Ende im Handbetrieb (nach 5 s Auslauf) | 3× Piepsen | `Ton Programmende` |

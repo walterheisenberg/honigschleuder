@@ -1,6 +1,6 @@
 // =====================================================================
 // Honigschleuder Steuerung - Display UI
-// Version: 0.7.0 (Motor-Abschaltung unter 30 %, Auslauf-Anzeige und Bereit-Ton)
+// Version: 0.7.1 (Toene fuer Start, Stopp und Tempo-Uebernahme, Bereit immer 3x Piepen)
 // =====================================================================
 
 #include <Arduino.h>
@@ -14,7 +14,7 @@
 #include "farben.h"
 #include "programme.h"
 
-#define FW_VERSION "0.7.0"
+#define FW_VERSION "0.7.1"
 
 // --- DISPLAY PINS (ESP32-S3) ---
 #define TFT_CS   10
@@ -153,6 +153,12 @@ lv_image_dsc_t waben_img_dsc;
   #define BUZZER_KANAL 0
 #endif
 
+// Tonhoehen in Hz (passiver Piezo: tiefe Toene klingen leiser, ca. 2-4 kHz sind am lautesten)
+const uint16_t TON_BEREIT_HZ     = 2600;   // 3x Piepen bei BEREIT
+const uint16_t TON_START_TIEF_HZ = 1800;   // Doppelton Start / Stopp
+const uint16_t TON_START_HOCH_HZ = 2400;
+const uint16_t TON_ABBRUCH_HZ    = 1200;   // langer tiefer Ton bei Abbruch mit Rot
+
 struct BuzzerNote {
   uint16_t freq;   // Hz, 0 = Pause
   uint16_t ms;     // Dauer in Millisekunden
@@ -219,13 +225,55 @@ void tastenKlick() {
   if (tonTaste) buzzerPush(2400, 30);
 }
 
-// 3x Piepsen am Programmende bzw. bei Timer-Ende (Setup: "Ton Programmende")
+// 3x Piepsen bei BEREIT nach jedem Stopp (Setup: "Ton Programmende")
 void endeSignal() {
   if (!tonEnde) return;
   for (int i = 0; i < 3; i++) {
-    buzzerPush(2600, 250);
+    buzzerPush(TON_BEREIT_HZ, 250);
     if (i < 2) buzzerPush(0, 150);
   }
+}
+
+// Verwirft noch wartende Toene (z. B. den Tastenklick), damit ein Signal sofort startet
+void buzzerLoeschen() {
+  buzzerAnzahl = 0;
+  buzzerKopf = 0;
+  if (buzzerSpielt) {
+    buzzerStill();
+    buzzerSpielt = false;
+  }
+}
+
+// Start des Programms bzw. des Handbetriebs: aufsteigender Doppelton (Setup: "Ton Tastendruck")
+void startSignal() {
+  if (!tonTaste) return;
+  buzzerLoeschen();
+  buzzerPush(TON_START_TIEF_HZ, 100);
+  buzzerPush(0, 30);
+  buzzerPush(TON_START_HOCH_HZ, 140);
+}
+
+// Beginn des Auslaufs (Setup: "Ton Programmende")
+//   regulaeres Ende (Programm/Timer): fallender Doppelton
+//   Abbruch mit Rot: ein langer, tiefer Ton
+void stoppSignal(bool regulaer) {
+  if (!tonEnde) return;
+  buzzerLoeschen();
+  if (regulaer) {
+    buzzerPush(TON_START_HOCH_HZ, 100);
+    buzzerPush(0, 30);
+    buzzerPush(TON_START_TIEF_HZ, 140);
+  } else {
+    buzzerPush(TON_ABBRUCH_HZ, 600);
+  }
+}
+
+// Tempo wurde nach dem Countdown uebernommen: Doppelklick (Setup: "Ton Tastendruck")
+void tempoSignal() {
+  if (!tonTaste) return;
+  buzzerPush(2400, 30);
+  buzzerPush(0, 70);
+  buzzerPush(2400, 30);
 }
 
 // =====================================================================
@@ -1052,16 +1100,12 @@ void starteAuslauf() {
   auslaufAktiv = true;
   auslaufRegulaer = fertigMeldung;   // gesetzt bei Programmende bzw. Timer-Ende
   auslaufEnde = millis() + (unsigned long)AUSLAUF_ANZEIGE_SEK * 1000UL;
+  stoppSignal(auslaufRegulaer);
 }
 
 // Ton beim Wechsel zu BEREIT (Setup: "Ton Programmende")
-void bereitSignal(bool regulaer) {
-  if (!tonEnde) return;
-  if (regulaer) {
-    endeSignal();             // regulaeres Ende: 3x Piepsen
-  } else {
-    buzzerPush(1800, 500);    // Abbruch mit Rot: ein langer, tieferer Ton
-  }
+void bereitSignal() {
+  endeSignal();   // BEREIT: immer 3x Piepen, auch nach Abbruch mit Rot
 }
 
 void auslaufUpdate() {
@@ -1069,7 +1113,7 @@ void auslaufUpdate() {
   if ((long)(millis() - auslaufEnde) >= 0) {
     auslaufAktiv = false;
     fertigMeldung = false;
-    bereitSignal(auslaufRegulaer);
+    bereitSignal();
     auslaufRegulaer = false;
   }
 }
@@ -1091,6 +1135,7 @@ void pruefeManuellTimer() {
   if (manuellWunschIdx >= 0 && (long)(millis() - manuellWunschEnde) >= 0) {
     manuellStufenIndex = manuellWunschIdx;
     manuellWunschIdx = -1;
+    tempoSignal();
   }
 
   // Laufzeit-Timer abgelaufen: stoppen und 3x piepen
@@ -1314,8 +1359,11 @@ void loop() {
   }
   pruefeManuellTimer();
 
-  // Stopp erkannt (Programmende, Timer-Ende, Rot): Auslauf starten
+  // Start bzw. Stopp erkannt (Programmende, Timer-Ende, Rot): Signal, bei Stopp Auslauf starten
   static bool laeuftVorher = false;
+  if (!laeuftVorher && laeuft && ausgewaehlterModus <= MODUS_MANUELL) {
+    startSignal();
+  }
   if (laeuftVorher && !laeuft && ausgewaehlterModus <= MODUS_MANUELL) {
     starteAuslauf();
   }

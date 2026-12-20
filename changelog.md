@@ -5,7 +5,20 @@ Alle wichtigen Änderungen an der Benutzeroberfläche und Steuerungslogik der au
 
 ---
 
-## [v0.7.0] – Aktuell
+## [v0.7.1] – Aktuell
+### Hinzugefügt
+- **Ton beim Start:** Aufsteigender Doppelton, sobald ein Programm oder der Handbetrieb startet (ersetzt dabei den Tastenklick).
+- **Ton bei Beginn des Auslaufs:** Nach regulärem Ende (Programm oder Timer) ein fallender Doppelton.
+- **Ton bei Tempo-Übernahme:** Doppelklick, sobald der 3-Sekunden-Countdown abgelaufen ist und die neue Drehzahl übernommen wird.
+
+### Geändert
+- **Abbruch mit Rot:** Sofort ein langer, tiefer Ton (statt des Klicks). Bei `BEREIT` ertönt danach **immer 3× Piepen**, auch nach einem Abbruch.
+- **Zuordnung zu den Einstellungen:** `Ton Tastendruck` steuert Klick, Start-Doppelton und Doppelklick bei Tempo-Übernahme. `Ton Programmende` steuert den Ton bei Beginn des Auslaufs und das 3× Piepen bei `BEREIT`.
+- **Tonhöhen an einer Stelle:** Die Frequenzen stehen als Konstanten (`TON_BEREIT_HZ`, `TON_START_TIEF_HZ`, `TON_START_HOCH_HZ`, `TON_ABBRUCH_HZ`) am Anfang des Buzzer-Blocks im Sketch.
+
+---
+
+## [v0.7.0]
 ### Hinzugefügt
 - **Motor-Abschaltung beim Bremsen:** Beim Herunterfahren auf Stillstand wird der Motor unter **30 %** abgeschaltet, die Trommel läuft danach von selbst aus. Der Wert steht in `programme.h` (`MOTOR_ABSCHALT_SCHWELLE_PROZENT`). Tempo-Wechsel nach unten (z. B. 60 % → 45 %) sind davon nicht betroffen.
 - **Anzeige `AUSLAUF` → `BEREIT`:** Nach jedem Stopp (Programmende, Timer-Ende, Abbruch mit Rot) zeigt das Display **5 s** lang `AUSLAUF` mit Countdown (`BEREIT IN 5 s`), danach den Bereit-Zustand und einen Ton. Während des Auslaufs sind alle Tasten gesperrt. Die Dauer steht in `programme.h` (`AUSLAUF_ANZEIGE_SEK`).
