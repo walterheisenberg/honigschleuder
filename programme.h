@@ -47,20 +47,27 @@ const Schritt* programme[] = { prog1, prog2, prog3 };
 const int schrittAnzahl[]  = { 6, 6, 6 };
 const int ANZAHL_AUTO_PROG = 3;
 
-// Menue-Namen (0..2 = Automatik, 3 = Manuell, 4 = Programm-Info)
+// Menue-Namen (0..2 = Automatik, 3 = Manuell, 4 = Programm-Info, 5 = Setup)
 const char* modusNamen[]   = {
   "1: SCHONEND",
   "2: STANDARD",
   "3: ZAEH / STARK",
   "4: MANUELL",
-  "5: PROG-INFO"
+  "5: PROG-INFO",
+  "6: SETUP"
 };
-const int ANZAHL_MODI      = 5;
+const int ANZAHL_MODI      = 6;
 const int MODUS_MANUELL    = 3;
 const int MODUS_INFO       = 4;
+const int MODUS_SETUP      = 5;
 
 // Geschwindigkeitsstufen im Manuellen Modus (startet bei Index 0 = 30 %)
 const int manuellStufen[]  = { 30, 45, 60, 75, 90, 100 };
 const int ANZAHL_STUFEN    = 6;
+
+// Timer-Vorwahl im Manuellen Modus in Minuten (0 = AUS, kein Zeitlimit)
+// Im Untermenue schaltet ein langer Druck auf Gelb durch diese Werte.
+const int manuellTimerMinuten[] = { 0, 2, 3, 5 };
+const int ANZAHL_TIMER          = 4;
 
 #endif

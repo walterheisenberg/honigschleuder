@@ -5,7 +5,24 @@ Alle wichtigen Änderungen an der Benutzeroberfläche und Steuerungslogik der au
 
 ---
 
-## [v0.4.6.1] – Aktuell
+## [v0.5.0] – Aktuell
+### Hinzugefügt
+- **Akustischer Signalgeber (passiver Piezo-Buzzer an GPIO 7):** Kurzer Klick bei jedem Tastendruck und **3× Piepsen** am Programmende (`FERTIG!`) sowie beim Ablauf des Timers im Handbetrieb. Die Ausgabe läuft nicht-blockierend über eine kleine Ton-Warteschlange, die Anzeige und die Tasterabfrage bleiben dadurch flüssig.
+- **Neuer Menüpunkt `6: SETUP`:** Einstellungen direkt am Gerät, ohne neu zu flashen:
+  - **Farbkonzept** (Tageslicht / Ampel) wird sofort live umgeschaltet.
+  - **Ton Tastendruck** Ein/Aus.
+  - **Ton Programmende** Ein/Aus.
+  - Bedienung: Grün öffnet, Gelb wechselt die Zeile, Grün ändert den Wert, Rot geht zurück.
+  - Alle Einstellungen werden dauerhaft im Flash (`Preferences`) gespeichert und bleiben nach dem Ausschalten erhalten.
+- **Timer im Handbetrieb (`4: MANUELL`):** Im Untermenü schaltet ein **langer Druck auf Gelb** (ca. 0,6 s) die Laufzeit durch (`AUS` → `2` → `3` → `5` min); ein kurzer Druck wechselt weiterhin die Richtung. Während des Laufs zeigt die große Kachel die Restzeit, nach Ablauf stoppt die Schleuder selbstständig, der Buzzer piept 3× und `FERTIG!` erscheint.
+
+### Geändert
+- **Anzeige bei abgelaufenem Handbetrieb-Timer:** Eigene Softkeys (`RICHTUNG` / `NEU` / `ZURUECK`) und Statustext `Timer um`.
+- **Intern:** Die Ansicht wird über `setzeAnsicht()` umgeschaltet (Betrieb / Programm-Info / Setup), neue Konstanten `MODUS_SETUP`, `manuellTimerMinuten[]` und `ANZAHL_TIMER` in `programme.h`.
+
+---
+
+## [v0.4.6.1]
 ### Geändert & Verbessert
 - **Kompakte 12px-Schrift in `5: PROG-INFO`:** Die Schriftgröße in der Programmübersicht wurde auf `LV_FONT_MONTSERRAT_12` reduziert und die Zeilenaufteilung (8 Zeilen pro Seite) so angepasst, dass jeweils ein komplettes Programm inklusive aller Phasen vollständig auf eine Seite passt.
 
@@ -18,7 +35,7 @@ Alle wichtigen Änderungen an der Benutzeroberfläche und Steuerungslogik der au
 
 ---
 
-## [v0.4.5] – Aktuell
+## [v0.4.5]
 ### Behoben & Verbessert
 - **Taster-Flankenerkennung (`HIGH -> LOW`):** Alle drei Hardware-Taster (Gelb, Grün, Rot) lösen Aktionen nur noch beim einmaligen Drücken aus und müssen vor einer erneuten Auslösung wieder losgelassen werden.
 - **Pause-Funktion repariert:** Verhindert doppeltes Auslösen bei längerem Tastendruck (insbesondere in der Wokwi-Simulation), sodass `START` → `PAUSE` → `WEITER` zuverlässig umschaltet.

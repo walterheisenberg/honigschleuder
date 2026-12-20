@@ -2,7 +2,7 @@
 
 Moderne, gut ablesbare Benutzeroberfläche und Ablaufsteuerung für eine **Selbstwende-Honigschleuder** auf Basis eines **ESP32-S3** und eines **320×240 ILI9341-Farbdisplays** (LVGL 9) – entwickelt für die **Imkerei Lindlein**.
 
-Aktuelle Version: **`v0.4.6.1`** (siehe [`CHANGELOG.md`](CHANGELOG.md))
+Aktuelle Version: **`v0.5.0`** (siehe [`changelog.md`](changelog.md))
 
 ---
 
@@ -14,12 +14,20 @@ Aktuelle Version: **`v0.4.6.1`** (siehe [`CHANGELOG.md`](CHANGELOG.md))
   * `3: ZAEH / STARK` – Höhere Drehzahl und längere Laufzeiten für zähflüssigen Honig.
 * **Manueller Modus (`4: MANUELL`) mit eigenem Untermenü:**
   * Vorwahl der Drehrichtung (**Rechts** / **Links**) im Stand.
+  * Optionaler **Timer** (`AUS` / `2` / `3` / `5` Minuten), nach dessen Ablauf die Schleuder selbstständig stoppt.
   * Sanfter Start bei **30 %** und stufenweises Hochschalten (`30 %` → `45 %` → `60 %` → `75 %` → `90 %` → `100 %`).
 * **Programm-Übersicht (`5: PROG-INFO`):**
   * Seitenweise blätterbare Übersicht (1 komplettes Programm inklusive aller Phasen pro Seite) samt Gesamtlaufzeit und Softwareversion.
+* **Einstellungen (`6: SETUP`):**
+  * Farbkonzept (**Tageslicht** / **Ampel**) im Betrieb umschalten.
+  * **Ton beim Tastendruck** und **Ton am Programmende** jeweils Ein/Aus.
+  * Alle Einstellungen bleiben nach dem Ausschalten erhalten.
+* **Akustischer Signalgeber (Piezo-Buzzer):**
+  * Kurzer Klick bei jedem Tastendruck.
+  * **3× Piepsen** am Programmende (`FERTIG!`) und beim Ablauf des Timers im Handbetrieb.
 * **Kontraststarke Fernablesbarkeit:**
   * Großer Drehzahl-Tacho (`Arc`), extra große `48px`-Restzeitanzeige, Phasen-Restzeit unter dem Tacho, große Richtungspfeile und farbige Softkey-Anzeigen am unteren Bildschirmrand.
-  * Zwei umschaltbare Farbkonzepte in `farben.h` (**Tageslicht / E-Ink** und **Industrie-Ampel**).
+  * Zwei umschaltbare Farbkonzepte in `farben.h` (**Tageslicht / E-Ink** und **Industrie-Ampel**), im Betrieb über `6: SETUP` wählbar.
 * **Startbildschirm (Splash-Screen):**
   * Automatisch im Speicher generierte Honigwaben-Grafik mit Imkerei-Logo und ausgelesener Firmware-Version.
 
@@ -31,8 +39,7 @@ Aktuelle Version: **`v0.4.6.1`** (siehe [`CHANGELOG.md`](CHANGELOG.md))
 
 | Display-Pin | ESP32-S3 GPIO | Beschreibung |
 | :--- | :---: | :--- |
-Verwende Code mit Vorsicht.
-| VCC / LED | 3V3 | Stromversorgung & Hintergrundbeleuchtung |
+| VCC / LED | 3V3 | Stromversorgung & Hintergrundbeleuchtung (fest, nicht regelbar) |
 | GND | GND | Masse |
 | CS | GPIO 10 | SPI Chip Select |
 | RST | GPIO 9 | Display Reset |
@@ -41,39 +48,79 @@ Verwende Code mit Vorsicht.
 | SCK | GPIO 12 | SPI Takt (SCK) |
 | MISO | GPIO 13 | SPI Daten (MISO) |
 
-Bedientaster (INPUT_PULLUP, schalten gegen GND)
+### Bedientaster (INPUT_PULLUP, schalten gegen GND)
 
+| Taster | Farbe | ESP32-S3 GPIO | Funktion |
+| :--- | :--- | :---: | :--- |
+| Taster 1 | Gelb | GPIO 4 | Programm wählen / Richtung vorwählen / Tempo erhöhen / Setup-Zeile wechseln |
+| Taster 2 | Grün | GPIO 5 | Start / Pause / Weiter / Untermenü öffnen / Seite runter / Setup-Wert ändern |
+| Taster 3 | Rot | GPIO 6 | Sofort-Stopp / Abbruch / Zurück / Seite hoch |
 
-Taster	Farbe	ESP32-S3 GPIO	Funktion
-Taster 1	Gelb	GPIO 4	Programm wählen / Richtung vorwählen / Tempo erhöhen
-Taster 2	Grün	GPIO 5	Start / Pause / Weiter / Untermenü öffnen / Seite runter
-Taster 3	Rot	GPIO 6	Sofort-Stopp / Abbruch / Zurück / Seite hoch
+### Signalgeber
 
-Bedientaster (INPUT_PULLUP, schalten gegen GND)In Google Tabellen exportieren
+| Bauteil | ESP32-S3 GPIO | Beschreibung |
+| :--- | :---: | :--- |
+| Piezo-Buzzer (passiv) | GPIO 7 | Zwischen GPIO 7 und GND. Es muss ein **passiver** Piezo sein (Tonerzeugung per PWM). |
 
-Projektstruktur
+---
 
-text honigschleuder/ ├── honigschleuder_v0.4.6.1.ino # Hauptprogramm (UI-Aufbau, Taster-Logik, Ablaufsteuerung) ├── programme.h                 # Schleuderprogramme (Phasen, Drehzahlen, Zeiten) & Hand-Stufen ├── farben.h                   # Farbkonzepte (Konzept 1: Tageslicht, Konzept 2: Industrie-Ampel) ├── lv_conf.h                   # Optimierte LVGL-9-Konfiguration (Schriften & aktive Widgets) ├── diagram.json                # Wokwi-Schaltplan für Simulation ├── CHANGELOG.md                # Versionshistorie └── README.md                   # Projektdokumentation 
+## Projektstruktur
+
+```text
+honigschleuder/
+├── honigschleuder.ino   # Hauptprogramm (UI-Aufbau, Taster-Logik, Ablaufsteuerung, Buzzer, Setup)
+├── programme.h          # Schleuderprogramme (Phasen, Drehzahlen, Zeiten), Hand-Stufen, Timer-Werte, Menünamen
+├── farben.h             # Farbkonzepte (Konzept 1: Tageslicht, Konzept 2: Industrie-Ampel)
+├── lv_conf.h            # Optimierte LVGL-9-Konfiguration (Schriften & aktive Widgets)
+├── diagram.json         # Wokwi-Schaltplan für Simulation
+├── changelog.md         # Versionshistorie
+└── README.md            # Projektdokumentation
+```
+
 (Hinweis: Im Sketch-Ordner darf sich immer nur eine .ino-Datei befinden.)
 
-Bedienung im Überblick
+---
 
+## Bedienung im Überblick
 
-1. Hauptmenü (Automatik-Programme 1 bis 3)
+### 1. Hauptmenü (Automatik-Programme 1 bis 3)
 
-• Gelb (PROGRAMM): Wechselt zwischen den Programmen (1: SCHONEND → 2: STANDARD → 3: ZAEH / STARK → 4: MANUELL → 5: PROG-INFO).
-• Grün (START): Startet das gewählte Programm. Während des Laufs schaltet Grün zwischen PAUSE und WEITER um.
-• Rot (STOPP): Stoppt das laufende Programm sofort und setzt es zurück.
+* **Gelb (PROGRAMM):** Wechselt zwischen den Menüpunkten (1: SCHONEND → 2: STANDARD → 3: ZAEH / STARK → 4: MANUELL → 5: PROG-INFO → 6: SETUP).
+* **Grün (START):** Startet das gewählte Programm. Während des Laufs schaltet Grün zwischen PAUSE und WEITER um.
+* **Rot (STOPP):** Stoppt das laufende Programm sofort und setzt es zurück.
 
-2. Manueller Betrieb (4: MANUELL)
+### 2. Manueller Betrieb (4: MANUELL)
 
-• Grün (OEFFNEN): Öffnet das manuelle Untermenü.
-• Gelb (RICHTUNG): Wählt im Stand zwischen RECHTS und LINKS.
-• Grün (START): Startet die Schleuder in der gewählten Richtung mit 30 % Drehzahl.
-• Gelb (TEMPO +): Erhöht während des Laufs die Geschwindigkeit stufenweise bis 100 %.
-• Rot (STOPP / ZURUECK): Hält den Motor an; ein zweiter Druck verlässt das Untermenü.
+* **Grün (OEFFNEN):** Öffnet das manuelle Untermenü.
+* **Gelb (RICHTUNG):** Wählt im Stand zwischen RECHTS und LINKS (kurzer Druck).
+* **Gelb lang (TIMER):** Ein langer Druck (ca. 0,6 s) schaltet den Timer durch: `AUS` → `2` → `3` → `5` Minuten. Der Hinweis `Gelb lang: Timer` steht unter dem Tacho.
+* **Grün (START):** Startet die Schleuder in der gewählten Richtung mit 30 % Drehzahl. Ist ein Timer gewählt, zeigt die große Kachel die Restzeit.
+* **Gelb (TEMPO +):** Erhöht während des Laufs die Geschwindigkeit stufenweise bis 100 %.
+* **Rot (STOPP / ZURUECK):** Hält den Motor an; ein zweiter Druck verlässt das Untermenü.
+* **Timer abgelaufen:** Die Schleuder stoppt selbstständig, der Buzzer piept 3× und `FERTIG!` erscheint. Mit Grün (`NEU`) geht es erneut los, mit Rot (`ZURUECK`) zurück zum Menü.
 
-3. Programm-Info (5: PROG-INFO)
+### 3. Programm-Info (5: PROG-INFO)
 
-• Grün (↓ SEITE) / Rot (↑ SEITE): Blättert seitenweise (je 1 Programm pro Seite) durch alle hinterlegten Phasen und Zeiten.
-• Gelb (WEITER): Springt zurück zu 1: SCHONEND.
+* **Grün (↓ SEITE) / Rot (↑ SEITE):** Blättert seitenweise (je 1 Programm pro Seite) durch alle hinterlegten Phasen und Zeiten.
+* **Gelb (WEITER):** Wechselt zum nächsten Menüpunkt.
+
+### 4. Einstellungen (6: SETUP)
+
+* **Grün (OEFFNEN):** Öffnet die Einstellungen, die erste Zeile ist markiert.
+* **Gelb (ZEILE):** Springt zur nächsten Zeile (Farbkonzept → Ton Tastendruck → Ton Programmende).
+* **Grün (AENDERN):** Ändert den Wert der markierten Zeile. Das Farbkonzept wechselt sofort, alle Werte werden dauerhaft gespeichert.
+* **Rot (ZURUECK):** Schließt die Einstellungen.
+
+### 5. Töne
+
+| Ereignis | Signal | Abschaltbar in SETUP |
+| :--- | :--- | :--- |
+| Tastendruck | Kurzer Klick | `Ton Tastendruck` |
+| Programmende (`FERTIG!`) | 3× Piepsen | `Ton Programmende` |
+| Timer-Ende im Handbetrieb | 3× Piepsen | `Ton Programmende` |
+
+---
+
+## Wokwi-Simulation
+
+Für den Buzzer in `diagram.json` ein `wokwi-buzzer` ergänzen: Pin `1` an GND, Pin `2` an `GPIO 7`.

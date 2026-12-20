@@ -1,6 +1,6 @@
 // =====================================================================
 // Honigschleuder Steuerung - Display UI
-// Version: 0.4.6.1 (Kompakte 12px-Schrift in PROG-INFO, 8 Zeilen/Seite)
+// Version: 0.5.0 (Buzzer, SETUP-Menue, Timer im Handbetrieb)
 // =====================================================================
 
 #include <Arduino.h>
@@ -8,12 +8,13 @@
 #include <Adafruit_GFX.h>
 #include <Adafruit_ILI9341.h>
 #include <lvgl.h>
+#include <Preferences.h>
 
 // Eigene Konfigurationsdateien einbinden
 #include "farben.h"
 #include "programme.h"
 
-#define FW_VERSION "0.4.6.1"
+#define FW_VERSION "0.5.0"
 
 // --- DISPLAY PINS (ESP32-S3) ---
 #define TFT_CS   10
@@ -35,6 +36,9 @@ const int PIN_BTN_PROG  = 4;  // Gelb: Programm / Auswahl / Tempo
 const int PIN_BTN_START = 5;  // Gruen: Start / Pause / Untermenue / Seite Runter
 const int PIN_BTN_STOPP = 6;  // Rot:  Stopp / Zurueck / Seite Hoch
 
+// --- BUZZER (passiver Piezo gegen GND) ---
+const int PIN_BUZZER = 7;
+
 FarbSchema aktFarben;
 
 // --- ZUSTAENDE ---
@@ -55,6 +59,16 @@ bool manuellUntermenue = false;
 int manuellVorwahlRichtung = 1;   // 1 = Rechts, -1 = Links
 int manuellStufenIndex = 0;       // Startet bei 30 %
 int manuellAktivRichtung = 0;     // 0 = Stopp, 1 = Rechts, -1 = Links
+int manuellTimerIdx = 0;          // Index in manuellTimerMinuten (0 = AUS)
+bool manuellMitTimer = false;     // Timer fuer den aktuellen Lauf aktiv
+unsigned long manuellTimerEnde = 0; // millis()-Zeitpunkt, an dem der Timer ablaeuft
+
+// SETUP-Menue (Menuepunkt 6)
+const int SETUP_ZEILEN = 3;
+bool setupUntermenue = false;
+int setupZeile = 0;
+bool tonTaste = true;             // Ton beim Tastendruck
+bool tonEnde  = true;             // Ton am Programmende / Timer-Ende
 
 // Programm-Info Scroll-Position (Seitenweise: 8 Zeilen pro Seite)
 const int INFO_SEITEN_ZEILEN = 8;
@@ -68,6 +82,12 @@ bool lastStateStopp = HIGH;
 unsigned long lastDebounceProg  = 0;
 unsigned long lastDebounceStart = 0;
 unsigned long lastDebounceStopp = 0;
+
+// Langer Druck auf Gelb (Timer-Vorwahl im Handbetrieb)
+const unsigned long LANG_DRUCK_MS = 600;
+bool gelbVerzoegert = false;      // Kurzer Druck wird erst beim Loslassen ausgewertet
+bool gelbLang = false;            // Langer Druck wurde bereits ausgeloest
+unsigned long gelbDruckStart = 0;
 
 // --- LVGL OBJEKTE ---
 lv_obj_t *scr;
@@ -96,6 +116,12 @@ lv_obj_t *lbl_gesamt_zeit;
 lv_obj_t *card_info;
 lv_obj_t *lbl_info_text;
 
+// SETUP Ansicht (Menuepunkt 6)
+lv_obj_t *card_setup;
+lv_obj_t *setup_row[SETUP_ZEILEN];
+lv_obj_t *setup_name[SETUP_ZEILEN];
+lv_obj_t *setup_wert[SETUP_ZEILEN];
+
 // Fortschrittsbalken & Softkeys
 lv_obj_t *bar_progress;
 lv_obj_t *btn_ui_gelb;
@@ -109,6 +135,112 @@ lv_obj_t *lbl_ui_rot;
 lv_obj_t *splash_panel;
 uint16_t waben_img_buf[96 * 84];
 lv_image_dsc_t waben_img_dsc;
+
+// =====================================================================
+// BUZZER (passiver Piezo) - nicht-blockierend ueber kleine Ton-Warteschlange
+// =====================================================================
+#if defined(ESP_ARDUINO_VERSION_MAJOR) && (ESP_ARDUINO_VERSION_MAJOR >= 3)
+  #define BUZZER_CORE3 1
+#else
+  #define BUZZER_KANAL 0
+#endif
+
+struct BuzzerNote {
+  uint16_t freq;   // Hz, 0 = Pause
+  uint16_t ms;     // Dauer in Millisekunden
+};
+
+const int BUZZER_QUEUE_MAX = 12;
+BuzzerNote buzzerQueue[BUZZER_QUEUE_MAX];
+int buzzerKopf = 0;
+int buzzerAnzahl = 0;
+bool buzzerSpielt = false;
+unsigned long buzzerNoteEnde = 0;
+
+void buzzerTon(uint16_t freq) {
+#ifdef BUZZER_CORE3
+  tone(PIN_BUZZER, freq);
+#else
+  ledcWriteTone(BUZZER_KANAL, freq);
+#endif
+}
+
+void buzzerStill() {
+#ifdef BUZZER_CORE3
+  noTone(PIN_BUZZER);
+#else
+  ledcWriteTone(BUZZER_KANAL, 0);
+#endif
+}
+
+void initBuzzer() {
+  pinMode(PIN_BUZZER, OUTPUT);
+#ifndef BUZZER_CORE3
+  ledcSetup(BUZZER_KANAL, 2000, 8);
+  ledcAttachPin(PIN_BUZZER, BUZZER_KANAL);
+#endif
+  buzzerStill();
+}
+
+void buzzerPush(uint16_t freq, uint16_t ms) {
+  if (buzzerAnzahl >= BUZZER_QUEUE_MAX) return;
+  BuzzerNote n = { freq, ms };
+  buzzerQueue[(buzzerKopf + buzzerAnzahl) % BUZZER_QUEUE_MAX] = n;
+  buzzerAnzahl++;
+}
+
+// Muss in jedem loop()-Durchlauf aufgerufen werden
+void buzzerUpdate() {
+  unsigned long jetzt = millis();
+  if (buzzerSpielt && (long)(jetzt - buzzerNoteEnde) >= 0) {
+    buzzerStill();
+    buzzerSpielt = false;
+  }
+  if (!buzzerSpielt && buzzerAnzahl > 0) {
+    BuzzerNote n = buzzerQueue[buzzerKopf];
+    buzzerKopf = (buzzerKopf + 1) % BUZZER_QUEUE_MAX;
+    buzzerAnzahl--;
+    if (n.freq > 0) buzzerTon(n.freq); else buzzerStill();
+    buzzerNoteEnde = jetzt + n.ms;
+    buzzerSpielt = true;
+  }
+}
+
+// Kurzer Klick bei jedem Tastendruck (Setup: "Ton Tastendruck")
+void tastenKlick() {
+  if (tonTaste) buzzerPush(2400, 30);
+}
+
+// 3x Piepsen am Programmende bzw. bei Timer-Ende (Setup: "Ton Programmende")
+void endeSignal() {
+  if (!tonEnde) return;
+  for (int i = 0; i < 3; i++) {
+    buzzerPush(2600, 250);
+    if (i < 2) buzzerPush(0, 150);
+  }
+}
+
+// =====================================================================
+// EINSTELLUNGEN (dauerhaft im Flash gespeichert)
+// =====================================================================
+Preferences prefs;
+
+void ladeEinstellungen() {
+  prefs.begin("schleuder", false);
+  farbKonzept = prefs.getUChar("farbe", 1);
+  tonTaste = prefs.getBool("tonTaste", true);
+  tonEnde = prefs.getBool("tonEnde", true);
+  prefs.end();
+  if (farbKonzept != 1 && farbKonzept != 2) farbKonzept = 1;
+}
+
+void speichereEinstellungen() {
+  prefs.begin("schleuder", false);
+  prefs.putUChar("farbe", (uint8_t)farbKonzept);
+  prefs.putBool("tonTaste", tonTaste);
+  prefs.putBool("tonEnde", tonEnde);
+  prefs.end();
+}
 
 void my_disp_flush(lv_display_t *disp, const lv_area_t *area, uint8_t *px_map) {
   uint32_t w = lv_area_get_width(area);
@@ -284,6 +416,9 @@ void wendeFarbKonzeptAn() {
   lv_obj_set_style_border_color(card_info, lv_color_hex(aktFarben.cardBorder), 0);
   lv_obj_set_style_text_color(lbl_info_text, lv_color_hex(aktFarben.textMain), 0);
 
+  lv_obj_set_style_bg_color(card_setup, lv_color_hex(aktFarben.cardBg), 0);
+  lv_obj_set_style_border_color(card_setup, lv_color_hex(aktFarben.cardBorder), 0);
+
   lv_obj_set_style_bg_color(bar_progress, lv_color_hex(aktFarben.arcBg), LV_PART_MAIN);
   lv_obj_set_style_bg_color(bar_progress, lv_color_hex(aktFarben.arcRun), LV_PART_INDICATOR);
 }
@@ -326,21 +461,38 @@ void setzeSoftkeys(const char* txtGelb, const char* txtGruen, const char* txtRot
   lv_obj_set_style_bg_opa(btn_ui_rot,   (txtRot[0]   == '-') ? LV_OPA_30 : LV_OPA_COVER, 0);
 }
 
-void setzeInfoModusSichtbar(bool sichtbar) {
-  if (sichtbar) {
-    lv_obj_add_flag(arc_speed, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_add_flag(lbl_gauge_phasezeit, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_add_flag(card_status, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_add_flag(card_zeit, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_add_flag(bar_progress, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_remove_flag(card_info, LV_OBJ_FLAG_HIDDEN);
-  } else {
-    lv_obj_remove_flag(arc_speed, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_remove_flag(lbl_gauge_phasezeit, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_remove_flag(card_status, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_remove_flag(card_zeit, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_remove_flag(bar_progress, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_add_flag(card_info, LV_OBJ_FLAG_HIDDEN);
+// Umschalten der Ansicht: 0 = Betrieb (Tacho + Kacheln), 1 = Programm-Info, 2 = Setup
+void setzeAnsicht(int ansicht) {
+  lv_obj_t *betrieb[] = { arc_speed, lbl_gauge_phasezeit, card_status, card_zeit, bar_progress };
+  for (int i = 0; i < 5; i++) {
+    if (ansicht == 0) lv_obj_remove_flag(betrieb[i], LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(betrieb[i], LV_OBJ_FLAG_HIDDEN);
+  }
+  if (ansicht == 1) lv_obj_remove_flag(card_info, LV_OBJ_FLAG_HIDDEN);
+  else lv_obj_add_flag(card_info, LV_OBJ_FLAG_HIDDEN);
+  if (ansicht == 2) lv_obj_remove_flag(card_setup, LV_OBJ_FLAG_HIDDEN);
+  else lv_obj_add_flag(card_setup, LV_OBJ_FLAG_HIDDEN);
+}
+
+// Zeichnet die drei Zeilen des SETUP-Menues (markierte Zeile nur im geoeffneten Untermenue)
+void zeichneSetupZeilen() {
+  const char* namen[SETUP_ZEILEN] = { "Farbkonzept", "Ton Tastendruck", "Ton Programmende" };
+  const char* werte[SETUP_ZEILEN] = {
+    (farbKonzept == 1) ? "Tageslicht" : "Ampel",
+    tonTaste ? "EIN" : "AUS",
+    tonEnde  ? "EIN" : "AUS"
+  };
+  for (int i = 0; i < SETUP_ZEILEN; i++) {
+    bool markiert = setupUntermenue && (i == setupZeile);
+    uint32_t bg = markiert ? aktFarben.headerBg : aktFarben.cardBg;
+    uint32_t txtName = markiert ? aktFarben.headerText : aktFarben.textMain;
+    uint32_t txtWert = markiert ? aktFarben.headerText : aktFarben.textRichtung;
+    lv_obj_set_style_bg_color(setup_row[i], lv_color_hex(bg), 0);
+    lv_obj_set_style_bg_opa(setup_row[i], LV_OPA_COVER, 0);
+    lv_obj_set_style_text_color(setup_name[i], lv_color_hex(txtName), 0);
+    lv_obj_set_style_text_color(setup_wert[i], lv_color_hex(txtWert), 0);
+    lv_label_set_text(setup_name[i], namen[i]);
+    lv_label_set_text(setup_wert[i], werte[i]);
   }
 }
 
@@ -448,6 +600,34 @@ void erstelleUI() {
   lv_obj_set_style_text_line_space(lbl_info_text, 4, 0);
   lv_obj_align(lbl_info_text, LV_ALIGN_TOP_LEFT, 0, 0);
 
+  // 3d. SETUP Karte (Menuepunkt 6: SETUP) mit drei Zeilen
+  card_setup = lv_obj_create(scr);
+  lv_obj_set_size(card_setup, 308, 164);
+  lv_obj_align(card_setup, LV_ALIGN_TOP_MID, 0, 39);
+  lv_obj_set_style_radius(card_setup, 8, 0);
+  lv_obj_set_style_border_width(card_setup, 1, 0);
+  lv_obj_set_style_pad_all(card_setup, 8, 0);
+  lv_obj_remove_flag(card_setup, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_add_flag(card_setup, LV_OBJ_FLAG_HIDDEN);
+
+  for (int i = 0; i < SETUP_ZEILEN; i++) {
+    setup_row[i] = lv_obj_create(card_setup);
+    lv_obj_set_size(setup_row[i], 288, 42);
+    lv_obj_align(setup_row[i], LV_ALIGN_TOP_LEFT, 0, i * 47);
+    lv_obj_set_style_radius(setup_row[i], 6, 0);
+    lv_obj_set_style_border_width(setup_row[i], 0, 0);
+    lv_obj_set_style_pad_all(setup_row[i], 0, 0);
+    lv_obj_remove_flag(setup_row[i], LV_OBJ_FLAG_SCROLLABLE);
+
+    setup_name[i] = lv_label_create(setup_row[i]);
+    lv_obj_set_style_text_font(setup_name[i], &lv_font_montserrat_16, 0);
+    lv_obj_align(setup_name[i], LV_ALIGN_LEFT_MID, 8, 0);
+
+    setup_wert[i] = lv_label_create(setup_row[i]);
+    lv_obj_set_style_text_font(setup_wert[i], &lv_font_montserrat_16, 0);
+    lv_obj_align(setup_wert[i], LV_ALIGN_RIGHT_MID, -8, 0);
+  }
+
   // 4. Fortschrittsbalken ueber den Softkeys
   bar_progress = lv_bar_create(scr);
   lv_obj_set_size(bar_progress, 308, 11);
@@ -493,22 +673,34 @@ void aktualisiereUI() {
   static int lastSchritt = -1;
   static int lastManuellIdx = -1;
   static int lastManuellDir = -1;
+  static int lastTimerIdx = -1;
   static int lastInfoScroll = -1;
+  static bool lastSetupSub = false;
+  static int lastSetupZeile = -1;
+  static bool lastTonTaste = false;
+  static bool lastTonEnde = false;
   static unsigned long lastRestSek = 999999;
 
+  bool konzeptGeaendert = false;
   if (farbKonzept != lastKonzept) {
     lastKonzept = farbKonzept;
     wendeFarbKonzeptAn();
+    konzeptGeaendert = true;   // alle Farben neu setzen
   }
 
-  unsigned long phaseRestSek = 0;
+  // Restzeit in Sekunden: Phasenzeit (Automatik) bzw. Timer-Restzeit (Handbetrieb)
+  unsigned long restSek = 0;
   if (laeuft && ausgewaehlterModus < MODUS_MANUELL) {
     Schritt s = programme[ausgewaehlterModus][aktuellerSchritt];
     unsigned long vergangen = (millis() - schrittStartMillis) / 1000;
-    phaseRestSek = pausiert ? pauseRestSek : ((s.dauerSek > vergangen) ? (s.dauerSek - vergangen) : 0);
+    restSek = pausiert ? pauseRestSek : ((s.dauerSek > vergangen) ? (s.dauerSek - vergangen) : 0);
+  } else if (laeuft && ausgewaehlterModus == MODUS_MANUELL && manuellMitTimer) {
+    long restMs = (long)(manuellTimerEnde - millis());
+    restSek = (restMs > 0) ? ((unsigned long)restMs + 999) / 1000 : 0;
   }
 
-  if (ausgewaehlterModus == lastModus &&
+  if (!konzeptGeaendert &&
+      ausgewaehlterModus == lastModus &&
       laeuft == lastLaeuft &&
       pausiert == lastPausiert &&
       fertigMeldung == lastFertig &&
@@ -517,8 +709,13 @@ void aktualisiereUI() {
       aktuellerSchritt == lastSchritt &&
       manuellStufenIndex == lastManuellIdx &&
       manuellAktivRichtung == lastManuellDir &&
+      manuellTimerIdx == lastTimerIdx &&
       infoScrollZeile == lastInfoScroll &&
-      phaseRestSek == lastRestSek) {
+      setupUntermenue == lastSetupSub &&
+      setupZeile == lastSetupZeile &&
+      tonTaste == lastTonTaste &&
+      tonEnde == lastTonEnde &&
+      restSek == lastRestSek) {
     return;
   }
 
@@ -531,8 +728,13 @@ void aktualisiereUI() {
   lastSchritt = aktuellerSchritt;
   lastManuellIdx = manuellStufenIndex;
   lastManuellDir = manuellAktivRichtung;
+  lastTimerIdx = manuellTimerIdx;
   lastInfoScroll = infoScrollZeile;
-  lastRestSek = phaseRestSek;
+  lastSetupSub = setupUntermenue;
+  lastSetupZeile = setupZeile;
+  lastTonTaste = tonTaste;
+  lastTonEnde = tonEnde;
+  lastRestSek = restSek;
 
   lv_label_set_text(lbl_modus, modusNamen[ausgewaehlterModus]);
 
@@ -541,7 +743,7 @@ void aktualisiereUI() {
 
   // --- ZUSTAND: MENUEPUNKT 5 (PROGRAMM-INFO UEBERSICHT, SEITENWEISE) ---
   if (ausgewaehlterModus == MODUS_INFO) {
-    setzeInfoModusSichtbar(true);
+    setzeAnsicht(1);
     String txt = baueProgrammInfoText();
     lv_label_set_text(lbl_info_text, txt.c_str());
 
@@ -558,25 +760,45 @@ void aktualisiereUI() {
     return;
   }
 
-  setzeInfoModusSichtbar(false);
+  // --- ZUSTAND: MENUEPUNKT 6 (SETUP) ---
+  if (ausgewaehlterModus == MODUS_SETUP) {
+    setzeAnsicht(2);
+    zeichneSetupZeilen();
+    if (setupUntermenue) {
+      lv_label_set_text(lbl_schritt_info, "EINSTELLEN");
+      setzeSoftkeys("ZEILE", "AENDERN", "ZURUECK");
+    } else {
+      lv_label_set_text_fmt(lbl_schritt_info, "v%s", FW_VERSION);
+      setzeSoftkeys("WEITER", "OEFFNEN", "---");
+    }
+    return;
+  }
+
+  setzeAnsicht(0);
 
   unsigned long gesamtDauer = berechneGesamtDauerSek(ausgewaehlterModus);
 
-  // Zustand: Programm fertig
+  // Zustand: Programm fertig (Automatik) bzw. Timer abgelaufen (Handbetrieb)
   if (fertigMeldung) {
+    bool handFertig = (ausgewaehlterModus == MODUS_MANUELL);
     lv_arc_set_value(arc_speed, 0);
     lv_label_set_text(lbl_speed, "0%");
-    lv_label_set_text(lbl_gauge_phasezeit, "Phase: 0:00");
+    lv_label_set_text(lbl_gauge_phasezeit, handFertig ? "" : "Phase: 0:00");
     lv_label_set_text(lbl_schritt_info, "ENDE");
     setzeStatusFarbe(aktFarben.statusRun, true);
     lv_label_set_text(lbl_status, "FERTIG!");
-    setzeRichtungAnzeige(0, "Waben raus");
+    setzeRichtungAnzeige(0, handFertig ? "Timer um" : "Waben raus");
     lv_label_set_text(lbl_zeit_titel, "RESTZEIT");
     lv_label_set_text(lbl_zeit, "0:00");
-    lv_label_set_text_fmt(lbl_gesamt_zeit, "Gesamt: %lu:%02lu", gesamtDauer / 60, gesamtDauer % 60);
+    if (handFertig) {
+      lv_label_set_text_fmt(lbl_gesamt_zeit, "Timer: %d min", manuellTimerMinuten[manuellTimerIdx]);
+    } else {
+      lv_label_set_text_fmt(lbl_gesamt_zeit, "Gesamt: %lu:%02lu", gesamtDauer / 60, gesamtDauer % 60);
+    }
     lv_obj_set_style_bg_color(bar_progress, lv_color_hex(aktFarben.arcRun), LV_PART_INDICATOR);
     lv_bar_set_value(bar_progress, 100, LV_ANIM_OFF);
-    setzeSoftkeys("MODUS", "NEU", "RESET");
+    if (handFertig) setzeSoftkeys("RICHTUNG", "NEU", "ZURUECK");
+    else setzeSoftkeys("MODUS", "NEU", "RESET");
     return;
   }
 
@@ -592,7 +814,7 @@ void aktualisiereUI() {
       setzeRichtungAnzeige(0, "Manuell");
       lv_label_set_text(lbl_zeit_titel, "STARTTEMPO");
       lv_label_set_text_fmt(lbl_zeit, "%d%%", manuellStufen[0]);
-      lv_label_set_text(lbl_gesamt_zeit, "Ohne Zeitlimit");
+      lv_label_set_text(lbl_gesamt_zeit, "Optional mit Timer");
       lv_bar_set_value(bar_progress, 0, LV_ANIM_OFF);
       setzeSoftkeys("WEITER", "OEFFNEN", "---");
       return;
@@ -601,15 +823,18 @@ void aktualisiereUI() {
     int zielTempo = manuellStufen[manuellStufenIndex];
 
     if (manuellAktivRichtung == 0) {
+      int timerMin = manuellTimerMinuten[manuellTimerIdx];
+      lv_label_set_text(lbl_gauge_phasezeit, "Gelb lang: Timer");
       lv_arc_set_value(arc_speed, 0);
       lv_label_set_text_fmt(lbl_speed, "%d%%", manuellStufen[0]);
       lv_label_set_text(lbl_schritt_info, "VORWAHL");
       setzeStatusFarbe(aktFarben.statusReady, false);
       lv_label_set_text(lbl_status, "RICHTUNG");
       setzeRichtungAnzeige(manuellVorwahlRichtung);
-      lv_label_set_text(lbl_zeit_titel, "START MIT");
-      lv_label_set_text_fmt(lbl_zeit, "%d%%", manuellStufen[0]);
-      lv_label_set_text(lbl_gesamt_zeit, "Handbetrieb");
+      lv_label_set_text(lbl_zeit_titel, "TIMER");
+      if (timerMin > 0) lv_label_set_text_fmt(lbl_zeit, "%d:00", timerMin);
+      else lv_label_set_text(lbl_zeit, "AUS");
+      lv_label_set_text_fmt(lbl_gesamt_zeit, "Start mit %d%%", manuellStufen[0]);
       lv_bar_set_value(bar_progress, 0, LV_ANIM_OFF);
       setzeSoftkeys("RICHTUNG", "START", "ZURUECK");
     } else {
@@ -620,9 +845,15 @@ void aktualisiereUI() {
       setzeStatusFarbe(aktFarben.statusRun, true);
       lv_label_set_text(lbl_status, "LAEUFT");
       setzeRichtungAnzeige(manuellAktivRichtung);
-      lv_label_set_text(lbl_zeit_titel, "STUFE");
-      lv_label_set_text_fmt(lbl_zeit, "%d/%d", manuellStufenIndex + 1, ANZAHL_STUFEN);
-      lv_label_set_text_fmt(lbl_gesamt_zeit, "Tempo: %d%%", zielTempo);
+      if (manuellMitTimer) {
+        lv_label_set_text(lbl_zeit_titel, "RESTZEIT");
+        lv_label_set_text_fmt(lbl_zeit, "%lu:%02lu", restSek / 60, restSek % 60);
+        lv_label_set_text_fmt(lbl_gesamt_zeit, "Stufe %d/%d  %d%%", manuellStufenIndex + 1, ANZAHL_STUFEN, zielTempo);
+      } else {
+        lv_label_set_text(lbl_zeit_titel, "STUFE");
+        lv_label_set_text_fmt(lbl_zeit, "%d/%d", manuellStufenIndex + 1, ANZAHL_STUFEN);
+        lv_label_set_text_fmt(lbl_gesamt_zeit, "Tempo: %d%%", zielTempo);
+      }
       lv_obj_set_style_bg_color(bar_progress, lv_color_hex(aktFarben.arcRun), LV_PART_INDICATOR);
       lv_bar_set_value(bar_progress, zielTempo, LV_ANIM_OFF);
       setzeSoftkeys("TEMPO +", "---", "STOPP");
@@ -651,9 +882,9 @@ void aktualisiereUI() {
 
   // Zustand: Automatik Laeuft oder Pausiert
   Schritt s = programme[ausgewaehlterModus][aktuellerSchritt];
-  unsigned long gesamtRest = berechneGesamtRestSek(ausgewaehlterModus, aktuellerSchritt, phaseRestSek);
+  unsigned long gesamtRest = berechneGesamtRestSek(ausgewaehlterModus, aktuellerSchritt, restSek);
 
-  lv_label_set_text_fmt(lbl_gauge_phasezeit, "Phase: %lu:%02lu", phaseRestSek / 60, phaseRestSek % 60);
+  lv_label_set_text_fmt(lbl_gauge_phasezeit, "Phase: %lu:%02lu", restSek / 60, restSek % 60);
   lv_label_set_text_fmt(lbl_schritt_info, "Phase %d/%d", aktuellerSchritt + 1, schrittAnzahl[ausgewaehlterModus]);
   lv_label_set_text(lbl_zeit_titel, "RESTZEIT");
   lv_label_set_text_fmt(lbl_zeit, "%lu:%02lu", gesamtRest / 60, gesamtRest % 60);
@@ -692,6 +923,36 @@ void aktualisiereUI() {
   }
 }
 
+// Haelt den Motor im Handbetrieb an und loescht den Timer
+void stoppeManuell() {
+  manuellAktivRichtung = 0;
+  manuellStufenIndex = 0;
+  manuellMitTimer = false;
+  laeuft = false;
+}
+
+// Timer im Handbetrieb: schaltet nach Ablauf selbststaendig ab und piept 3x
+void pruefeManuellTimer() {
+  if (!(laeuft && manuellAktivRichtung != 0 && manuellMitTimer)) return;
+  if ((long)(millis() - manuellTimerEnde) >= 0) {
+    stoppeManuell();
+    fertigMeldung = true;
+    endeSignal();
+  }
+}
+
+// Aendert den Wert der markierten SETUP-Zeile und speichert dauerhaft
+void aendereSetupWert() {
+  if (setupZeile == 0) {
+    farbKonzept = (farbKonzept == 1) ? 2 : 1;
+  } else if (setupZeile == 1) {
+    tonTaste = !tonTaste;
+  } else {
+    tonEnde = !tonEnde;
+  }
+  speichereEinstellungen();
+}
+
 void pruefeTaster() {
   if (splashAktiv) return;
   unsigned long jetzt = millis();
@@ -707,11 +968,12 @@ void pruefeTaster() {
 
     if (ausgewaehlterModus == MODUS_INFO) {
       infoScrollZeile = max(0, infoScrollZeile - INFO_SEITEN_ZEILEN);
+    } else if (ausgewaehlterModus == MODUS_SETUP) {
+      setupUntermenue = false;
     } else if (ausgewaehlterModus == MODUS_MANUELL && manuellUntermenue) {
+      fertigMeldung = false;
       if (manuellAktivRichtung != 0) {
-        manuellAktivRichtung = 0;
-        manuellStufenIndex = 0;
-        laeuft = false;
+        stoppeManuell();
       } else {
         manuellUntermenue = false;
       }
@@ -721,6 +983,7 @@ void pruefeTaster() {
       fertigMeldung = false;
       manuellAktivRichtung = 0;
     }
+    tastenKlick();
   }
   lastStateStopp = aktStopp;
 
@@ -731,15 +994,36 @@ void pruefeTaster() {
 
     if (ausgewaehlterModus == MODUS_MANUELL && manuellUntermenue) {
       if (manuellAktivRichtung == 0) {
-        manuellVorwahlRichtung = (manuellVorwahlRichtung == 1) ? -1 : 1;
+        // Vorwahl: kurz = Richtung (beim Loslassen), lang = Timer
+        gelbVerzoegert = true;
+        gelbLang = false;
+        gelbDruckStart = jetzt;
       } else {
         manuellStufenIndex = (manuellStufenIndex + 1) % ANZAHL_STUFEN;
       }
+    } else if (ausgewaehlterModus == MODUS_SETUP && setupUntermenue) {
+      setupZeile = (setupZeile + 1) % SETUP_ZEILEN;
     } else if (!laeuft) {
       ausgewaehlterModus = (ausgewaehlterModus + 1) % ANZAHL_MODI;
       if (ausgewaehlterModus == MODUS_INFO) {
         infoScrollZeile = 0;
       }
+    }
+    tastenKlick();
+  }
+
+  // Gelb gehalten: Timer weiterschalten (AUS -> 2 -> 3 -> 5 min)
+  if (gelbVerzoegert && aktProg == LOW && !gelbLang && (jetzt - gelbDruckStart >= LANG_DRUCK_MS)) {
+    gelbLang = true;
+    manuellTimerIdx = (manuellTimerIdx + 1) % ANZAHL_TIMER;
+    tastenKlick();
+  }
+
+  // Gelb losgelassen: kurzer Druck = Richtung wechseln
+  if (aktProg == HIGH && lastStateProg == LOW && gelbVerzoegert) {
+    gelbVerzoegert = false;
+    if (!gelbLang && ausgewaehlterModus == MODUS_MANUELL && manuellUntermenue && manuellAktivRichtung == 0) {
+      manuellVorwahlRichtung = (manuellVorwahlRichtung == 1) ? -1 : 1;
     }
   }
   lastStateProg = aktProg;
@@ -752,6 +1036,13 @@ void pruefeTaster() {
     if (ausgewaehlterModus == MODUS_INFO) {
       int maxStart = max(0, infoGesamtZeilen - INFO_SEITEN_ZEILEN);
       infoScrollZeile = min(maxStart, infoScrollZeile + INFO_SEITEN_ZEILEN);
+    } else if (ausgewaehlterModus == MODUS_SETUP) {
+      if (!setupUntermenue) {
+        setupUntermenue = true;
+        setupZeile = 0;
+      } else {
+        aendereSetupWert();
+      }
     } else if (ausgewaehlterModus == MODUS_MANUELL) {
       if (!manuellUntermenue) {
         manuellUntermenue = true;
@@ -761,6 +1052,9 @@ void pruefeTaster() {
         manuellStufenIndex = 0;
         manuellAktivRichtung = manuellVorwahlRichtung;
         laeuft = true;
+        int timerMin = manuellTimerMinuten[manuellTimerIdx];
+        manuellMitTimer = (timerMin > 0);
+        manuellTimerEnde = millis() + (unsigned long)timerMin * 60000UL;
       }
     } else {
       // Automatik-Programme: Start -> Pause -> Weiter
@@ -780,6 +1074,7 @@ void pruefeTaster() {
         schrittStartMillis = millis() - ((s.dauerSek - pauseRestSek) * 1000);
       }
     }
+    tastenKlick();
   }
   lastStateStart = aktStart;
 }
@@ -791,6 +1086,7 @@ void ausfuehrenAutomatik() {
     if (aktuellerSchritt >= schrittAnzahl[ausgewaehlterModus]) {
       laeuft = false;
       fertigMeldung = true;
+      endeSignal();
     } else {
       schrittStartMillis = millis();
     }
@@ -801,6 +1097,9 @@ void setup() {
   pinMode(PIN_BTN_PROG,  INPUT_PULLUP);
   pinMode(PIN_BTN_START, INPUT_PULLUP);
   pinMode(PIN_BTN_STOPP, INPUT_PULLUP);
+
+  ladeEinstellungen();
+  initBuzzer();
 
   SPI.begin(TFT_SCK, TFT_MISO, TFT_MOSI, TFT_CS);
   tft.begin(40000000);
@@ -834,6 +1133,8 @@ void loop() {
   if (ausgewaehlterModus < MODUS_MANUELL && laeuft && !pausiert) {
     ausfuehrenAutomatik();
   }
+  pruefeManuellTimer();
+  buzzerUpdate();
 
   static unsigned long lastUI = 0;
   if (millis() - lastUI >= 100) {
