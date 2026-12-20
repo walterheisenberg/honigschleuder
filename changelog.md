@@ -5,7 +5,18 @@ Alle wichtigen Änderungen an der Benutzeroberfläche und Steuerungslogik der au
 
 ---
 
-## [v0.5.2] – Aktuell
+## [v0.6.0] – Aktuell
+### Hinzugefügt
+- **Zentrale Motorsteuerung (`motorSetze()`):** Die Ablaufsteuerung (Automatikprogramme, Handbetrieb, Pause, Stopp, Timer-Ende) gibt nur noch Soll-Drehzahl und -Richtung vor. Die Ansteuerung der echten Hardware (PWM für die Drehzahl, Ausgang für die Richtung) kommt später an eine einzige Stelle, in `motorHardwareSetze()`; bisher ist sie ein Platzhalter.
+- **Rampe für Anlauf, Tempo-Wechsel und Auslauf:** Die Drehzahl folgt der Vorgabe in Schritten von **5 % alle 200 ms** (0 → 100 % in 4 s). Das gilt für Start, Tempo-Wechsel, Pause/Weiter, Timer-Ende und Stopp durch Rot. Schrittgröße und Intervall stehen in `programme.h` (`RAMPE_SCHRITT_PROZENT`, `RAMPE_INTERVALL_MS`).
+- **Richtungswechsel nur im Stillstand:** Bei einer neuen Drehrichtung fährt die Trommel zuerst auf 0 % herunter, schaltet dann um und läuft wieder hoch.
+
+### Hinweis
+- Die Phasenzeiten der Automatikprogramme laufen weiterhin nach der Uhr. Ist ein Auslauf (0 %) kürzer als die Rampe (z. B. 90 % → 0 % braucht 3,6 s bei 3 s Auslaufphase), beginnt die nächste Phase, bevor die Trommel steht. Die neue Richtung wird dann erst im Stillstand übernommen.
+
+---
+
+## [v0.5.2]
 ### Geändert
 - **Handbetrieb ohne Stufen-/Phasenanzeige:** Die Anzeige `STUFE 1/6` (bzw. `Stufe 1/6 30%` in der kleinen Zeile) ist entfallen, da sie wie ein Phasenzähler wirkte. Stattdessen zeigt die große Kachel ohne Timer die **Laufzeit** (hochzählend, `LAUFZEIT 0:42`) und mit Timer wie bisher die **Restzeit**. Die kleine Zeile zeigt nur noch `Tempo: 45%`.
 

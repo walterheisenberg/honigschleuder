@@ -2,7 +2,7 @@
 
 Moderne, gut ablesbare Benutzeroberfläche und Ablaufsteuerung für eine **Selbstwende-Honigschleuder** auf Basis eines **ESP32-S3** und eines **320×240 ILI9341-Farbdisplays** (LVGL 9) – entwickelt für die **Imkerei Lindlein**.
 
-Aktuelle Version: **`v0.5.2`** (siehe [`changelog.md`](changelog.md))
+Aktuelle Version: **`v0.6.0`** (siehe [`changelog.md`](changelog.md))
 
 ---
 
@@ -17,6 +17,10 @@ Aktuelle Version: **`v0.5.2`** (siehe [`changelog.md`](changelog.md))
   * Optionaler **Timer** (Vorgabe: `AUS` / `2:00` / `3:00` / `5:00`), nach dessen Ablauf die Schleuder selbstständig stoppt.
   * Sanfter Start bei **30 %** und stufenweises Hochschalten (`30 %` → `45 %` → `60 %` → `75 %` → `90 %` → `100 %`), jeweils erst nach einem **3-Sekunden-Countdown**.
   * Laufzeiten (Sekunden), Prozentstufen und Countdown-Dauer stehen in `programme.h` und sind dort frei änderbar.
+* **Motorsteuerung mit Rampe:**
+  * Alle Drehzahl-Änderungen (Start, Tempo-Wechsel, Pause, Stopp, Timer-Ende) laufen als Rampe, Vorgabe **5 % alle 200 ms** (0 → 100 % in 4 s), einstellbar in `programme.h`.
+  * Ein Richtungswechsel erfolgt nur im Stillstand: erst auf 0 % herunterfahren, umschalten, wieder hochfahren.
+  * Die Hardware-Ansteuerung (PWM und Richtung) ist als Platzhalter `motorHardwareSetze()` vorbereitet und noch nicht verdrahtet.
 * **Programm-Übersicht (`5: PROG-INFO`):**
   * Seitenweise blätterbare Übersicht (1 komplettes Programm inklusive aller Phasen pro Seite) samt Gesamtlaufzeit und Softwareversion.
 * **Einstellungen (`6: SETUP`):**
@@ -70,7 +74,7 @@ Aktuelle Version: **`v0.5.2`** (siehe [`changelog.md`](changelog.md))
 ```text
 honigschleuder/
 ├── honigschleuder.ino   # Hauptprogramm (UI-Aufbau, Taster-Logik, Ablaufsteuerung, Buzzer, Setup)
-├── programme.h          # Schleuderprogramme (Phasen, Drehzahlen, Zeiten), Hand-Stufen (%), Timer-Laufzeiten (s), Countdown (s), Menünamen
+├── programme.h          # Schleuderprogramme (Phasen, Drehzahlen, Zeiten), Hand-Stufen (%), Timer-Laufzeiten (s), Countdown (s), Motor-Rampe, Menünamen
 ├── farben.h             # Farbkonzepte (Konzept 1: Tageslicht, Konzept 2: Industrie-Ampel)
 ├── lv_conf.h            # Optimierte LVGL-9-Konfiguration (Schriften & aktive Widgets)
 ├── diagram.json         # Wokwi-Schaltplan für Simulation

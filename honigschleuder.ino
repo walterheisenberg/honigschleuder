@@ -1,6 +1,6 @@
 // =====================================================================
 // Honigschleuder Steuerung - Display UI
-// Version: 0.5.2 (Handbetrieb: Laufzeit statt Stufenanzeige)
+// Version: 0.6.0 (Motorsteuerung mit Rampe, motorSetze() als zentrale Stelle)
 // =====================================================================
 
 #include <Arduino.h>
@@ -14,7 +14,7 @@
 #include "farben.h"
 #include "programme.h"
 
-#define FW_VERSION "0.5.2"
+#define FW_VERSION "0.6.0"
 
 // --- DISPLAY PINS (ESP32-S3) ---
 #define TFT_CS   10
@@ -940,6 +940,91 @@ void aktualisiereUI() {
   }
 }
 
+// MOTOR-BEGIN
+// =====================================================================
+// MOTORSTEUERUNG MIT RAMPE
+// Die Ablaufsteuerung (Automatik, Handbetrieb, Pause, Stopp, Timer) gibt
+// nur noch eine SOLL-Drehzahl und -Richtung vor. Die tatsaechliche
+// Drehzahl folgt dieser Vorgabe als Rampe (RAMPE_SCHRITT_PROZENT alle
+// RAMPE_INTERVALL_MS, beides in programme.h einstellbar).
+// Ein Richtungswechsel erfolgt nie bei laufender Trommel: erst auf 0 %
+// herunterfahren, dann umschalten, dann wieder hochfahren.
+// =====================================================================
+int motorSollDrehzahl = 0;   // Ziel in Prozent (0..100)
+int motorSollRichtung = 0;   // 1 = Rechts, -1 = Links, 0 = keine
+int motorIstDrehzahl  = 0;   // aktuelle Drehzahl auf der Rampe
+int motorIstRichtung  = 0;   // aktuell geschaltete Richtung
+unsigned long motorLetzterRampenSchritt = 0;
+
+// Hier spaeter die echte Hardware ansteuern (PWM fuer die Drehzahl,
+// Ausgang oder Relais fuer die Richtung). Wird nur bei Aenderungen
+// aufgerufen. drehzahlProzent: 0..100, richtung: 1 = Rechts, -1 = Links.
+void motorHardwareSetze(int drehzahlProzent, int richtung) {
+  (void)drehzahlProzent;
+  (void)richtung;
+  // Beispiel (spaeter):
+  //   ledcWrite(PIN_MOTOR_PWM, drehzahlProzent * 255 / 100);
+  //   digitalWrite(PIN_MOTOR_RICHTUNG, richtung > 0 ? HIGH : LOW);
+}
+
+// Zentrale Stelle fuer die Vorgabe: Ziel-Drehzahl und -Richtung
+void motorSetze(int drehzahl, int richtung) {
+  motorSollDrehzahl = constrain(drehzahl, 0, 100);
+  motorSollRichtung = (motorSollDrehzahl > 0) ? richtung : 0;
+}
+
+// Leitet die Vorgabe aus dem Programmzustand ab (Lauf, Pause, Stopp, Ende)
+void motorZielAusZustand() {
+  int drehzahl = 0;
+  int richtung = 0;
+  if (laeuft) {
+    if (ausgewaehlterModus < MODUS_MANUELL) {
+      if (!pausiert && aktuellerSchritt < schrittAnzahl[ausgewaehlterModus]) {
+        Schritt s = programme[ausgewaehlterModus][aktuellerSchritt];
+        drehzahl = s.drehzahl;
+        richtung = s.richtung;
+      }
+    } else if (ausgewaehlterModus == MODUS_MANUELL && manuellAktivRichtung != 0) {
+      drehzahl = manuellStufen[manuellStufenIndex];
+      richtung = manuellAktivRichtung;
+    }
+  }
+  motorSetze(drehzahl, richtung);
+}
+
+// Muss in jedem loop()-Durchlauf aufgerufen werden
+void motorUpdate() {
+  unsigned long jetzt = millis();
+  if (jetzt - motorLetzterRampenSchritt < RAMPE_INTERVALL_MS) return;
+  motorLetzterRampenSchritt = jetzt;
+
+  int ziel = motorSollDrehzahl;
+
+  // Richtungswechsel nur im Stillstand: erst auf 0 % herunterfahren
+  if (ziel > 0 && motorIstDrehzahl > 0 && motorSollRichtung != motorIstRichtung) {
+    ziel = 0;
+  }
+  // Im Stillstand die neue Richtung uebernehmen
+  if (motorIstDrehzahl == 0 && motorSollDrehzahl > 0) {
+    motorIstRichtung = motorSollRichtung;
+  }
+
+  if (motorIstDrehzahl < ziel) {
+    motorIstDrehzahl = min(ziel, motorIstDrehzahl + RAMPE_SCHRITT_PROZENT);
+  } else if (motorIstDrehzahl > ziel) {
+    motorIstDrehzahl = max(ziel, motorIstDrehzahl - RAMPE_SCHRITT_PROZENT);
+  }
+
+  static int zuletztDrehzahl = -1;
+  static int zuletztRichtung = 0;
+  if (motorIstDrehzahl != zuletztDrehzahl || motorIstRichtung != zuletztRichtung) {
+    zuletztDrehzahl = motorIstDrehzahl;
+    zuletztRichtung = motorIstRichtung;
+    motorHardwareSetze(motorIstDrehzahl, motorIstRichtung);
+  }
+}
+// MOTOR-END
+
 // Haelt den Motor im Handbetrieb an und loescht den Timer
 void stoppeManuell() {
   manuellAktivRichtung = 0;
@@ -1172,6 +1257,8 @@ void loop() {
     ausfuehrenAutomatik();
   }
   pruefeManuellTimer();
+  motorZielAusZustand();
+  motorUpdate();
   buzzerUpdate();
 
   static unsigned long lastUI = 0;

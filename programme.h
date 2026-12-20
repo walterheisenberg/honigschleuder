@@ -79,5 +79,14 @@ const int ANZAHL_TIMER           = sizeof(manuellTimerSekunden) / sizeof(manuell
 // Jeder weitere Druck auf Gelb startet diese Wartezeit neu.
 const int MANUELL_TEMPO_WARTEZEIT_SEK = 3;
 
+// =====================================================================
+// MOTOR-RAMPE (gilt fuer alle Betriebsarten)
+// =====================================================================
+// Die Drehzahl aendert sich in Schritten von RAMPE_SCHRITT_PROZENT alle
+// RAMPE_INTERVALL_MS Millisekunden. Vorgabe: 5 % alle 200 ms = 25 % pro
+// Sekunde, also 0 -> 100 % in 4 Sekunden.
+const int RAMPE_SCHRITT_PROZENT = 5;
+const unsigned long RAMPE_INTERVALL_MS = 200;
+
 
 #endif
