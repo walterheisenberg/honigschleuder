@@ -5,7 +5,19 @@ Alle wichtigen Änderungen an der Benutzeroberfläche und Steuerungslogik der au
 
 ---
 
-## [v0.5.0] – Aktuell
+## [v0.5.1] – Aktuell
+### Geändert
+- **Tempo-Countdown im Handbetrieb:** Ein Druck auf Gelb (`TEMPO +`) erhöht die Drehzahl nicht mehr sofort. Stattdessen läuft ein **3-Sekunden-Countdown** (`Tempo 45% in 3s` unter dem Tacho), danach wird die Wunschstufe übernommen. Jeder weitere Gelb-Druck setzt die nächste Stufe und startet den Countdown **neu**; so lassen sich mehrere Stufen auf einmal überspringen. Der Umlauf von 100 % auf 30 % bleibt erhalten, läuft aber über denselben Countdown.
+- **Grün = `ABBRUCH` während des Countdowns:** Verwirft die Wunschstufe, die Drehzahl bleibt unverändert.
+- **Werte in Sekunden und Prozent in `programme.h`:** Timer-Laufzeiten (`manuellTimerSekunden[]`, vorher Minuten), Tempo-Stufen (`manuellStufen[]`) und die Wartezeit (`MANUELL_TEMPO_WARTEZEIT_SEK`) lassen sich dort einfach ändern. Die Anzahl der Einträge wird automatisch gezählt. Die Anzeige des Timers erfolgt als `M:SS`.
+
+### Behoben
+- **Langer Gelb-Druck im Lauf:** Das Weiterschalten des Timers ist nur noch in der Vorwahl möglich, nicht mehr bei laufender Schleuder. Ein beim Start noch gehaltenes Gelb löst danach nichts mehr aus.
+- **Prellen beim Loslassen:** Bei allen drei Tastern (Gelb, Grün, Rot) wird die Entprellzeit auch beim Loslassen neu gestartet. Ein Nachprellen nach langem Drücken zählt nicht mehr als neuer Tastendruck.
+
+---
+
+## [v0.5.0]
 ### Hinzugefügt
 - **Akustischer Signalgeber (passiver Piezo-Buzzer an GPIO 7):** Kurzer Klick bei jedem Tastendruck und **3× Piepsen** am Programmende (`FERTIG!`) sowie beim Ablauf des Timers im Handbetrieb. Die Ausgabe läuft nicht-blockierend über eine kleine Ton-Warteschlange, die Anzeige und die Tasterabfrage bleiben dadurch flüssig.
 - **Neuer Menüpunkt `6: SETUP`:** Einstellungen direkt am Gerät, ohne neu zu flashen:

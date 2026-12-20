@@ -2,7 +2,7 @@
 
 Moderne, gut ablesbare Benutzeroberfläche und Ablaufsteuerung für eine **Selbstwende-Honigschleuder** auf Basis eines **ESP32-S3** und eines **320×240 ILI9341-Farbdisplays** (LVGL 9) – entwickelt für die **Imkerei Lindlein**.
 
-Aktuelle Version: **`v0.5.0`** (siehe [`changelog.md`](changelog.md))
+Aktuelle Version: **`v0.5.1`** (siehe [`changelog.md`](changelog.md))
 
 ---
 
@@ -14,8 +14,9 @@ Aktuelle Version: **`v0.5.0`** (siehe [`changelog.md`](changelog.md))
   * `3: ZAEH / STARK` – Höhere Drehzahl und längere Laufzeiten für zähflüssigen Honig.
 * **Manueller Modus (`4: MANUELL`) mit eigenem Untermenü:**
   * Vorwahl der Drehrichtung (**Rechts** / **Links**) im Stand.
-  * Optionaler **Timer** (`AUS` / `2` / `3` / `5` Minuten), nach dessen Ablauf die Schleuder selbstständig stoppt.
-  * Sanfter Start bei **30 %** und stufenweises Hochschalten (`30 %` → `45 %` → `60 %` → `75 %` → `90 %` → `100 %`).
+  * Optionaler **Timer** (Vorgabe: `AUS` / `2:00` / `3:00` / `5:00`), nach dessen Ablauf die Schleuder selbstständig stoppt.
+  * Sanfter Start bei **30 %** und stufenweises Hochschalten (`30 %` → `45 %` → `60 %` → `75 %` → `90 %` → `100 %`), jeweils erst nach einem **3-Sekunden-Countdown**.
+  * Laufzeiten (Sekunden), Prozentstufen und Countdown-Dauer stehen in `programme.h` und sind dort frei änderbar.
 * **Programm-Übersicht (`5: PROG-INFO`):**
   * Seitenweise blätterbare Übersicht (1 komplettes Programm inklusive aller Phasen pro Seite) samt Gesamtlaufzeit und Softwareversion.
 * **Einstellungen (`6: SETUP`):**
@@ -69,7 +70,7 @@ Aktuelle Version: **`v0.5.0`** (siehe [`changelog.md`](changelog.md))
 ```text
 honigschleuder/
 ├── honigschleuder.ino   # Hauptprogramm (UI-Aufbau, Taster-Logik, Ablaufsteuerung, Buzzer, Setup)
-├── programme.h          # Schleuderprogramme (Phasen, Drehzahlen, Zeiten), Hand-Stufen, Timer-Werte, Menünamen
+├── programme.h          # Schleuderprogramme (Phasen, Drehzahlen, Zeiten), Hand-Stufen (%), Timer-Laufzeiten (s), Countdown (s), Menünamen
 ├── farben.h             # Farbkonzepte (Konzept 1: Tageslicht, Konzept 2: Industrie-Ampel)
 ├── lv_conf.h            # Optimierte LVGL-9-Konfiguration (Schriften & aktive Widgets)
 ├── diagram.json         # Wokwi-Schaltplan für Simulation
@@ -93,9 +94,10 @@ honigschleuder/
 
 * **Grün (OEFFNEN):** Öffnet das manuelle Untermenü.
 * **Gelb (RICHTUNG):** Wählt im Stand zwischen RECHTS und LINKS (kurzer Druck).
-* **Gelb lang (TIMER):** Ein langer Druck (ca. 0,6 s) schaltet den Timer durch: `AUS` → `2` → `3` → `5` Minuten. Der Hinweis `Gelb lang: Timer` steht unter dem Tacho.
+* **Gelb lang (TIMER):** Ein langer Druck (ca. 0,6 s) schaltet den Timer durch (Vorgabe: `AUS` → `2:00` → `3:00` → `5:00`, einstellbar in `programme.h`). Der Hinweis `Gelb lang: Timer` steht unter dem Tacho.
 * **Grün (START):** Startet die Schleuder in der gewählten Richtung mit 30 % Drehzahl. Ist ein Timer gewählt, zeigt die große Kachel die Restzeit.
-* **Gelb (TEMPO +):** Erhöht während des Laufs die Geschwindigkeit stufenweise bis 100 %.
+* **Gelb (TEMPO +):** Wählt während des Laufs die nächste Stufe. Die Drehzahl ändert sich erst nach einem **3-Sekunden-Countdown** (`Tempo 45% in 3s` unter dem Tacho). Jeder weitere Druck wählt die nächste Stufe und startet den Countdown neu. Nach 100 % folgt wieder 30 %.
+* **Grün (ABBRUCH):** Verwirft während des Countdowns die gewählte Stufe, die Drehzahl bleibt unverändert.
 * **Rot (STOPP / ZURUECK):** Hält den Motor an; ein zweiter Druck verlässt das Untermenü.
 * **Timer abgelaufen:** Die Schleuder stoppt selbstständig, der Buzzer piept 3× und `FERTIG!` erscheint. Mit Grün (`NEU`) geht es erneut los, mit Rot (`ZURUECK`) zurück zum Menü.
 

@@ -61,13 +61,23 @@ const int MODUS_MANUELL    = 3;
 const int MODUS_INFO       = 4;
 const int MODUS_SETUP      = 5;
 
-// Geschwindigkeitsstufen im Manuellen Modus (startet bei Index 0 = 30 %)
-const int manuellStufen[]  = { 30, 45, 60, 75, 90, 100 };
-const int ANZAHL_STUFEN    = 6;
+// =====================================================================
+// MANUELLER MODUS - hier einstellbar
+// =====================================================================
 
-// Timer-Vorwahl im Manuellen Modus in Minuten (0 = AUS, kein Zeitlimit)
-// Im Untermenue schaltet ein langer Druck auf Gelb durch diese Werte.
-const int manuellTimerMinuten[] = { 0, 2, 3, 5 };
-const int ANZAHL_TIMER          = 4;
+// Geschwindigkeitsstufen in Prozent (startet bei der ersten Stufe).
+// Werte einfach aendern, ergaenzen oder entfernen - die Anzahl wird automatisch gezaehlt.
+const int manuellStufen[]  = { 30, 45, 60, 75, 90, 100 };
+const int ANZAHL_STUFEN    = sizeof(manuellStufen) / sizeof(manuellStufen[0]);
+
+// Laufzeit-Timer zur Vorwahl in SEKUNDEN (0 = AUS, kein Zeitlimit).
+// Ein langer Druck auf Gelb im Untermenue schaltet der Reihe nach durch diese Werte.
+const int manuellTimerSekunden[] = { 0, 120, 180, 300 };
+const int ANZAHL_TIMER           = sizeof(manuellTimerSekunden) / sizeof(manuellTimerSekunden[0]);
+
+// Wartezeit in SEKUNDEN, bevor ein "Tempo +" tatsaechlich uebernommen wird.
+// Jeder weitere Druck auf Gelb startet diese Wartezeit neu.
+const int MANUELL_TEMPO_WARTEZEIT_SEK = 3;
+
 
 #endif

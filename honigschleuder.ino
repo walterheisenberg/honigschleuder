@@ -1,6 +1,6 @@
 // =====================================================================
 // Honigschleuder Steuerung - Display UI
-// Version: 0.5.0 (Buzzer, SETUP-Menue, Timer im Handbetrieb)
+// Version: 0.5.1 (Tempo-Countdown im Handbetrieb, Entprellung beim Loslassen)
 // =====================================================================
 
 #include <Arduino.h>
@@ -14,7 +14,7 @@
 #include "farben.h"
 #include "programme.h"
 
-#define FW_VERSION "0.5.0"
+#define FW_VERSION "0.5.1"
 
 // --- DISPLAY PINS (ESP32-S3) ---
 #define TFT_CS   10
@@ -59,9 +59,11 @@ bool manuellUntermenue = false;
 int manuellVorwahlRichtung = 1;   // 1 = Rechts, -1 = Links
 int manuellStufenIndex = 0;       // Startet bei 30 %
 int manuellAktivRichtung = 0;     // 0 = Stopp, 1 = Rechts, -1 = Links
-int manuellTimerIdx = 0;          // Index in manuellTimerMinuten (0 = AUS)
+int manuellTimerIdx = 0;          // Index in manuellTimerSekunden (0 s = AUS)
 bool manuellMitTimer = false;     // Timer fuer den aktuellen Lauf aktiv
 unsigned long manuellTimerEnde = 0; // millis()-Zeitpunkt, an dem der Timer ablaeuft
+int manuellWunschIdx = -1;        // gewuenschte Tempo-Stufe waehrend des Countdowns (-1 = keine)
+unsigned long manuellWunschEnde = 0; // millis()-Zeitpunkt, an dem die Wunschstufe uebernommen wird
 
 // SETUP-Menue (Menuepunkt 6)
 const int SETUP_ZEILEN = 3;
@@ -674,6 +676,8 @@ void aktualisiereUI() {
   static int lastManuellIdx = -1;
   static int lastManuellDir = -1;
   static int lastTimerIdx = -1;
+  static int lastWunschIdx = -2;
+  static unsigned long lastWunschSek = 999999;
   static int lastInfoScroll = -1;
   static bool lastSetupSub = false;
   static int lastSetupZeile = -1;
@@ -699,6 +703,13 @@ void aktualisiereUI() {
     restSek = (restMs > 0) ? ((unsigned long)restMs + 999) / 1000 : 0;
   }
 
+  // Countdown bis zur Uebernahme der Wunschstufe (Handbetrieb)
+  unsigned long wunschSek = 0;
+  if (laeuft && ausgewaehlterModus == MODUS_MANUELL && manuellWunschIdx >= 0) {
+    long wunschMs = (long)(manuellWunschEnde - millis());
+    wunschSek = (wunschMs > 0) ? ((unsigned long)wunschMs + 999) / 1000 : 0;
+  }
+
   if (!konzeptGeaendert &&
       ausgewaehlterModus == lastModus &&
       laeuft == lastLaeuft &&
@@ -710,6 +721,8 @@ void aktualisiereUI() {
       manuellStufenIndex == lastManuellIdx &&
       manuellAktivRichtung == lastManuellDir &&
       manuellTimerIdx == lastTimerIdx &&
+      manuellWunschIdx == lastWunschIdx &&
+      wunschSek == lastWunschSek &&
       infoScrollZeile == lastInfoScroll &&
       setupUntermenue == lastSetupSub &&
       setupZeile == lastSetupZeile &&
@@ -729,6 +742,8 @@ void aktualisiereUI() {
   lastManuellIdx = manuellStufenIndex;
   lastManuellDir = manuellAktivRichtung;
   lastTimerIdx = manuellTimerIdx;
+  lastWunschIdx = manuellWunschIdx;
+  lastWunschSek = wunschSek;
   lastInfoScroll = infoScrollZeile;
   lastSetupSub = setupUntermenue;
   lastSetupZeile = setupZeile;
@@ -791,7 +806,8 @@ void aktualisiereUI() {
     lv_label_set_text(lbl_zeit_titel, "RESTZEIT");
     lv_label_set_text(lbl_zeit, "0:00");
     if (handFertig) {
-      lv_label_set_text_fmt(lbl_gesamt_zeit, "Timer: %d min", manuellTimerMinuten[manuellTimerIdx]);
+      int fertigSek = manuellTimerSekunden[manuellTimerIdx];
+      lv_label_set_text_fmt(lbl_gesamt_zeit, "Timer: %d:%02d", fertigSek / 60, fertigSek % 60);
     } else {
       lv_label_set_text_fmt(lbl_gesamt_zeit, "Gesamt: %lu:%02lu", gesamtDauer / 60, gesamtDauer % 60);
     }
@@ -823,7 +839,7 @@ void aktualisiereUI() {
     int zielTempo = manuellStufen[manuellStufenIndex];
 
     if (manuellAktivRichtung == 0) {
-      int timerMin = manuellTimerMinuten[manuellTimerIdx];
+      int timerSek = manuellTimerSekunden[manuellTimerIdx];
       lv_label_set_text(lbl_gauge_phasezeit, "Gelb lang: Timer");
       lv_arc_set_value(arc_speed, 0);
       lv_label_set_text_fmt(lbl_speed, "%d%%", manuellStufen[0]);
@@ -832,7 +848,7 @@ void aktualisiereUI() {
       lv_label_set_text(lbl_status, "RICHTUNG");
       setzeRichtungAnzeige(manuellVorwahlRichtung);
       lv_label_set_text(lbl_zeit_titel, "TIMER");
-      if (timerMin > 0) lv_label_set_text_fmt(lbl_zeit, "%d:00", timerMin);
+      if (timerSek > 0) lv_label_set_text_fmt(lbl_zeit, "%d:%02d", timerSek / 60, timerSek % 60);
       else lv_label_set_text(lbl_zeit, "AUS");
       lv_label_set_text_fmt(lbl_gesamt_zeit, "Start mit %d%%", manuellStufen[0]);
       lv_bar_set_value(bar_progress, 0, LV_ANIM_OFF);
@@ -845,6 +861,9 @@ void aktualisiereUI() {
       setzeStatusFarbe(aktFarben.statusRun, true);
       lv_label_set_text(lbl_status, "LAEUFT");
       setzeRichtungAnzeige(manuellAktivRichtung);
+      if (manuellWunschIdx >= 0) {
+        lv_label_set_text_fmt(lbl_gauge_phasezeit, "Tempo %d%% in %lus", manuellStufen[manuellWunschIdx], wunschSek);
+      }
       if (manuellMitTimer) {
         lv_label_set_text(lbl_zeit_titel, "RESTZEIT");
         lv_label_set_text_fmt(lbl_zeit, "%lu:%02lu", restSek / 60, restSek % 60);
@@ -856,7 +875,7 @@ void aktualisiereUI() {
       }
       lv_obj_set_style_bg_color(bar_progress, lv_color_hex(aktFarben.arcRun), LV_PART_INDICATOR);
       lv_bar_set_value(bar_progress, zielTempo, LV_ANIM_OFF);
-      setzeSoftkeys("TEMPO +", "---", "STOPP");
+      setzeSoftkeys("TEMPO +", (manuellWunschIdx >= 0) ? "ABBRUCH" : "---", "STOPP");
     }
     return;
   }
@@ -928,13 +947,22 @@ void stoppeManuell() {
   manuellAktivRichtung = 0;
   manuellStufenIndex = 0;
   manuellMitTimer = false;
+  manuellWunschIdx = -1;
   laeuft = false;
 }
 
 // Timer im Handbetrieb: schaltet nach Ablauf selbststaendig ab und piept 3x
 void pruefeManuellTimer() {
-  if (!(laeuft && manuellAktivRichtung != 0 && manuellMitTimer)) return;
-  if ((long)(millis() - manuellTimerEnde) >= 0) {
+  if (!(laeuft && manuellAktivRichtung != 0)) return;
+
+  // Wunschstufe uebernehmen, sobald der Tempo-Countdown abgelaufen ist
+  if (manuellWunschIdx >= 0 && (long)(millis() - manuellWunschEnde) >= 0) {
+    manuellStufenIndex = manuellWunschIdx;
+    manuellWunschIdx = -1;
+  }
+
+  // Laufzeit-Timer abgelaufen: stoppen und 3x piepen
+  if (manuellMitTimer && (long)(millis() - manuellTimerEnde) >= 0) {
     stoppeManuell();
     fertigMeldung = true;
     endeSignal();
@@ -985,6 +1013,7 @@ void pruefeTaster() {
     }
     tastenKlick();
   }
+  if (aktStopp == HIGH && lastStateStopp == LOW) lastDebounceStopp = jetzt;   // Prellen beim Loslassen
   lastStateStopp = aktStopp;
 
   // --- GELB: Nur bei Uebergang HIGH -> LOW ---
@@ -999,7 +1028,10 @@ void pruefeTaster() {
         gelbLang = false;
         gelbDruckStart = jetzt;
       } else {
-        manuellStufenIndex = (manuellStufenIndex + 1) % ANZAHL_STUFEN;
+        // Tempo +: Wunschstufe setzen, Countdown startet bei jedem Druck neu
+        int basis = (manuellWunschIdx >= 0) ? manuellWunschIdx : manuellStufenIndex;
+        manuellWunschIdx = (basis + 1) % ANZAHL_STUFEN;
+        manuellWunschEnde = jetzt + (unsigned long)MANUELL_TEMPO_WARTEZEIT_SEK * 1000UL;
       }
     } else if (ausgewaehlterModus == MODUS_SETUP && setupUntermenue) {
       setupZeile = (setupZeile + 1) % SETUP_ZEILEN;
@@ -1013,7 +1045,8 @@ void pruefeTaster() {
   }
 
   // Gelb gehalten: Timer weiterschalten (AUS -> 2 -> 3 -> 5 min)
-  if (gelbVerzoegert && aktProg == LOW && !gelbLang && (jetzt - gelbDruckStart >= LANG_DRUCK_MS)) {
+  if (gelbVerzoegert && aktProg == LOW && !gelbLang && (jetzt - gelbDruckStart >= LANG_DRUCK_MS) &&
+      ausgewaehlterModus == MODUS_MANUELL && manuellUntermenue && manuellAktivRichtung == 0) {
     gelbLang = true;
     manuellTimerIdx = (manuellTimerIdx + 1) % ANZAHL_TIMER;
     tastenKlick();
@@ -1026,6 +1059,7 @@ void pruefeTaster() {
       manuellVorwahlRichtung = (manuellVorwahlRichtung == 1) ? -1 : 1;
     }
   }
+  if (aktProg == HIGH && lastStateProg == LOW) lastDebounceProg = jetzt;      // Prellen beim Loslassen
   lastStateProg = aktProg;
 
   // --- GRUEN: Nur bei Uebergang HIGH -> LOW (Start <-> Pause <-> Weiter) ---
@@ -1052,9 +1086,13 @@ void pruefeTaster() {
         manuellStufenIndex = 0;
         manuellAktivRichtung = manuellVorwahlRichtung;
         laeuft = true;
-        int timerMin = manuellTimerMinuten[manuellTimerIdx];
-        manuellMitTimer = (timerMin > 0);
-        manuellTimerEnde = millis() + (unsigned long)timerMin * 60000UL;
+        int timerSek = manuellTimerSekunden[manuellTimerIdx];
+        manuellMitTimer = (timerSek > 0);
+        manuellTimerEnde = millis() + (unsigned long)timerSek * 1000UL;
+        manuellWunschIdx = -1;
+        gelbVerzoegert = false;   // noch gehaltenes Gelb loest nach dem Start nichts mehr aus
+      } else if (manuellWunschIdx >= 0) {
+        manuellWunschIdx = -1;    // ABBRUCH: Tempo-Wunsch verwerfen
       }
     } else {
       // Automatik-Programme: Start -> Pause -> Weiter
@@ -1076,6 +1114,7 @@ void pruefeTaster() {
     }
     tastenKlick();
   }
+  if (aktStart == HIGH && lastStateStart == LOW) lastDebounceStart = jetzt;   // Prellen beim Loslassen
   lastStateStart = aktStart;
 }
 
