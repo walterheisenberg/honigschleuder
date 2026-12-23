@@ -5,7 +5,16 @@ Alle wichtigen Änderungen an der Benutzeroberfläche und Steuerungslogik der au
 
 ---
 
-## [v0.9.1] – Aktuell
+## [v0.9.2] – Aktuell
+### Geändert
+- **Zeitstrahl (Variante 2):** Bis 8 Phasen sind alle sichtbar. Ab 9 Phasen läuft ein Fenster mit 6 Kästchen mit, die aktuelle Phase bleibt auf dem 3. Kästchen. Seitlich steht, wie viele Phasen nicht sichtbar sind.
+
+### Behoben
+- Bei mehr als 12 Phasen wurde „Phase 13/12“ angezeigt. Jetzt werden bis zu 64 Phasen verarbeitet (beide Varianten).
+
+---
+
+## [v0.9.1]
 ### Geändert
 - **Variante 2:** Die eckigen 7-Segment-Ziffern sind durch Montserrat ersetzt (140 px, ab `10:00` 112 px). Alle Ziffern sind gleich breit, damit die Zeit nicht springt.
 - **Neue Dateien:** `schrift_zeit_gross.c` und `schrift_zeit_mittel.c` gehören in den Sketch-Ordner.

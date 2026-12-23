@@ -1,6 +1,6 @@
 // =====================================================================
 // Honigschleuder Steuerung - Display UI
-// Version: 0.9.1 (Variante 2: grosse Zeit in Montserrat)
+// Version: 0.9.2 (Zeitstrahl laeuft bei mehr als 8 Phasen mit)
 // =====================================================================
 
 #include <Arduino.h>
@@ -18,7 +18,7 @@
 #endif
 #include "programme.h"
 
-#define FW_VERSION "0.9.1"
+#define FW_VERSION "0.9.2"
 
 // --- TASTER PINS ---
 const int PIN_BTN_PROG  = 4;  // Gelb: Programm / Auswahl / Tempo
@@ -624,8 +624,8 @@ void aktualisiereUI() {
   }
   // --- AUTOMATIK ---
   else {
-    d.phasenAnzahl = min(schrittAnzahl[ausgewaehlterModus], ANZEIGE_MAX_PHASEN);
-    for (int i = 0; i < d.phasenAnzahl; i++) {
+    d.phasenAnzahl = schrittAnzahl[ausgewaehlterModus];
+    for (int i = 0; i < min(d.phasenAnzahl, ANZEIGE_MAX_PHASEN); i++) {
       d.phasen[i].tempo = programme[ausgewaehlterModus][i].drehzahl;
       d.phasen[i].richtung = programme[ausgewaehlterModus][i].richtung;
       d.phasen[i].sek = programme[ausgewaehlterModus][i].dauerSek;

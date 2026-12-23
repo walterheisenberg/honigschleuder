@@ -103,7 +103,7 @@ public:
 // SCHNITTSTELLE ZUM HAUPTPROGRAMM
 // =====================================================================
 const int ANZEIGE_INFO_ZEILEN  = 8;    // Zeilen pro Seite in PROG-INFO
-const int ANZEIGE_MAX_PHASEN   = 12;
+const int ANZEIGE_MAX_PHASEN   = 64;   // gespeicherte Phasen je Programm
 const int ANZEIGE_MAX_STUFEN   = 10;
 
 enum AnzeigeZustand : uint8_t {

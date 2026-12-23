@@ -103,7 +103,7 @@ public:
 // SCHNITTSTELLE ZUM HAUPTPROGRAMM
 // =====================================================================
 const int ANZEIGE_INFO_ZEILEN  = 8;    // Zeilen pro Seite in PROG-INFO
-const int ANZEIGE_MAX_PHASEN   = 12;
+const int ANZEIGE_MAX_PHASEN   = 64;   // gespeicherte Phasen je Programm
 const int ANZEIGE_MAX_STUFEN   = 10;
 
 enum AnzeigeZustand : uint8_t {
@@ -401,7 +401,12 @@ static void erstelleSplashScreen(const char* version) {
 static lv_obj_t *banner, *lbl_status, *lbl_modus, *lbl_schritt_info;
 static lv_obj_t *lbl_zeit_titel;
 static lv_obj_t *lbl_pfeil, *lbl_richtung, *lbl_tempo, *bar_tempo;
-static lv_obj_t *strahl[ANZEIGE_MAX_PHASEN], *strahl_lbl[ANZEIGE_MAX_PHASEN];
+const int STRAHL_FELDER  = ANZEIGE_MAX_STUFEN;  // Kaestchen (Phasen oder Tempo-Stufen)
+const int STRAHL_ALLE    = 8;   // bis zu so vielen Phasen werden alle gezeigt
+const int STRAHL_FENSTER = 6;   // sonst: so viele Kaestchen, die mitlaufen
+const int STRAHL_PLATZ   = 3;   // Kaestchen, auf dem die aktuelle Phase stehen bleibt
+static lv_obj_t *strahl[STRAHL_FELDER], *strahl_lbl[STRAHL_FELDER];
+static lv_obj_t *lbl_davor, *lbl_danach;   // Zahl der nicht sichtbaren Phasen
 static lv_obj_t *lbl_hinweis;
 
 // --- Grosse Zeitanzeige in Montserrat (schrift_zeit_gross.c / _mittel.c) ---
@@ -457,11 +462,20 @@ static void erstelleLayout() {
   lv_obj_set_size(bar_tempo, 114, 10);
   lv_bar_set_range(bar_tempo, 0, 100);
 
-  for (int i = 0; i < ANZEIGE_MAX_PHASEN; i++) {
+  for (int i = 0; i < STRAHL_FELDER; i++) {
     strahl[i] = neueBox(scr, 6, 216, 10, 38, 5);
     strahl_lbl[i] = neuesLabel(strahl[i], &lv_font_montserrat_16);
     lv_obj_center(strahl_lbl[i]);
   }
+
+  lbl_davor = neuesLabel(scr, &lv_font_montserrat_16);
+  lv_obj_set_pos(lbl_davor, 6, 226);
+  lv_obj_set_width(lbl_davor, 34);
+  lv_obj_set_style_text_align(lbl_davor, LV_TEXT_ALIGN_CENTER, 0);
+  lbl_danach = neuesLabel(scr, &lv_font_montserrat_16);
+  lv_obj_set_pos(lbl_danach, 440, 226);
+  lv_obj_set_width(lbl_danach, 34);
+  lv_obj_set_style_text_align(lbl_danach, LV_TEXT_ALIGN_CENTER, 0);
 
   lbl_hinweis = neuesLabel(scr, &lv_font_montserrat_18);
   lv_obj_set_pos(lbl_hinweis, 8, 258);
@@ -510,29 +524,60 @@ static void strahlFeld(int i, int x, int w, const char* text, int art, uint32_t 
   lv_label_set_text(strahl_lbl[i], text);
 }
 
-// Automatik: Breite je Phase nach Dauer. Handbetrieb: Tempo-Stufen gleich breit.
+// Ein Kaestchen fuer Phase nr (ab 0) eines Automatik-Programms
+static void phasenFeld(const AnzeigeDaten &d, int feld, int nr, int x, int w) {
+  const AnzeigePhase &p = d.phasen[nr];
+  char text[12];
+  if (p.richtung == 0) snprintf(text, sizeof(text), LV_SYMBOL_PAUSE);
+  else snprintf(text, sizeof(text), "%s %d", (p.richtung == 1) ? LV_SYMBOL_RIGHT : LV_SYMBOL_LEFT, p.tempo);
+  int art = 0;
+  if (d.zustand != Z_BEREIT) art = (nr + 1 < d.phaseNr) ? 2 : (nr + 1 == d.phaseNr) ? 1 : 0;
+  uint32_t farbe = (d.zustand == Z_PAUSE) ? aktFarben.arcPause : (p.tempo == 0) ? aktFarben.arcStop : aktFarben.arcRun;
+  strahlFeld(feld, x, w, text, art, farbe);
+}
+
+// Automatik: bis STRAHL_ALLE Phasen alle zeigen (Breite nach Dauer),
+//            darueber ein mitlaufendes Fenster mit gleich breiten Kaestchen.
+// Handbetrieb: Tempo-Stufen gleich breit.
 static void zeichneStrahl(const AnzeigeDaten &d) {
-  for (int i = 0; i < ANZEIGE_MAX_PHASEN; i++) sichtbar(strahl[i], false);
+  for (int i = 0; i < STRAHL_FELDER; i++) sichtbar(strahl[i], false);
+  sichtbar(lbl_davor, false);
+  sichtbar(lbl_danach, false);
   char text[12];
   const int gesamtBreite = 468, luecke = 4;
 
   if (d.zustand == Z_BEREIT || d.zustand == Z_LAEUFT || d.zustand == Z_PAUSE) {
-    int n = d.phasenAnzahl;
+    int n = min(d.phasenAnzahl, ANZEIGE_MAX_PHASEN);
     if (n <= 0 || d.gesamtSek == 0) return;
-    const int minBreite = 30;
-    int frei = gesamtBreite - (n - 1) * luecke - n * minBreite;
-    if (frei < 0) frei = 0;
-    int x = 6;
-    for (int i = 0; i < n; i++) {
-      const AnzeigePhase &p = d.phasen[i];
-      int w = minBreite + (int)(frei * p.sek / d.gesamtSek);
-      if (p.richtung == 0) snprintf(text, sizeof(text), LV_SYMBOL_PAUSE);
-      else snprintf(text, sizeof(text), "%s %d", (p.richtung == 1) ? LV_SYMBOL_RIGHT : LV_SYMBOL_LEFT, p.tempo);
-      int art = 0;
-      if (d.zustand != Z_BEREIT) art = (i + 1 < d.phaseNr) ? 2 : (i + 1 == d.phaseNr) ? 1 : 0;
-      uint32_t farbe = (d.zustand == Z_PAUSE) ? aktFarben.arcPause : (p.tempo == 0) ? aktFarben.arcStop : aktFarben.arcRun;
-      strahlFeld(i, x, w, text, art, farbe);
-      x += w + luecke;
+
+    if (n <= STRAHL_ALLE) {
+      const int minBreite = 52;   // Platz fuer Pfeil und "100"
+      int frei = gesamtBreite - (n - 1) * luecke - n * minBreite;
+      if (frei < 0) frei = 0;
+      unsigned long bisher = 0;
+      int x = 6;
+      for (int i = 0; i < n; i++) {
+        int von = (int)(frei * bisher / d.gesamtSek);
+        bisher += d.phasen[i].sek;
+        int w = minBreite + (int)(frei * bisher / d.gesamtSek) - von;   // ohne Rundungsluecke
+        phasenFeld(d, i, i, x, w);
+        x += w + luecke;
+      }
+    } else {
+      const int zaehlerB = 34;
+      const int w = (gesamtBreite - 2 * (zaehlerB + luecke) - (STRAHL_FENSTER - 1) * luecke) / STRAHL_FENSTER;
+      int aktuell = (d.zustand == Z_BEREIT) ? 0 : d.phaseNr - 1;
+      int erste = constrain(aktuell - (STRAHL_PLATZ - 1), 0, n - STRAHL_FENSTER);
+      for (int i = 0; i < STRAHL_FENSTER; i++)
+        phasenFeld(d, i, erste + i, 6 + zaehlerB + luecke + i * (w + luecke), w);
+
+      int danach = n - erste - STRAHL_FENSTER;
+      textFarbe(lbl_davor, aktFarben.textMuted);
+      textFarbe(lbl_danach, aktFarben.textMuted);
+      lv_label_set_text_fmt(lbl_davor, "+%d", erste);
+      lv_label_set_text_fmt(lbl_danach, "+%d", danach);
+      sichtbar(lbl_davor, erste > 0);
+      sichtbar(lbl_danach, danach > 0);
     }
   } else if (d.zustand == Z_HAND_VORWAHL || d.zustand == Z_HAND_LAEUFT) {
     int n = d.stufenAnzahl;
