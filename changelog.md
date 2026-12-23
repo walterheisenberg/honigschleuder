@@ -5,7 +5,14 @@ Alle wichtigen Änderungen an der Benutzeroberfläche und Steuerungslogik der au
 
 ---
 
-## [v0.7.1] – Aktuell
+## [v0.7.2] – Aktuell
+### Geändert (intern, keine Funktionsänderung)
+- **Tastenlogik zusammengefasst:** Die dreimal fast gleich geschriebene Tasterabfrage ist durch eine gemeinsame `Taster`-Struktur und die Funktion `tasterLesen()` ersetzt. Sie erkennt Druck, Loslassen und gehaltene Taste und entprellt (150 ms) sowohl beim Drücken als auch beim Loslassen. Die Konstante `ENTPRELL_MS` steht an einer Stelle.
+- **Eine Funktion pro Taster:** `behandleRot()`, `behandleGelb()` und `behandleGruen()` enthalten die jeweilige Bedienlogik, `pruefeTaster()` liest nur noch ein und ruft sie auf. Die Bedienung bleibt unverändert.
+
+---
+
+## [v0.7.1]
 ### Hinzugefügt
 - **Ton beim Start:** Aufsteigender Doppelton, sobald ein Programm oder der Handbetrieb startet (ersetzt dabei den Tastenklick).
 - **Ton bei Beginn des Auslaufs:** Nach regulärem Ende (Programm oder Timer) ein fallender Doppelton.

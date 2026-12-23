@@ -1,6 +1,6 @@
 // =====================================================================
 // Honigschleuder Steuerung - Display UI
-// Version: 0.7.1 (Toene fuer Start, Stopp und Tempo-Uebernahme, Bereit immer 3x Piepen)
+// Version: 0.7.2 (Tastenlogik zusammengefasst, keine Funktionsaenderung)
 // =====================================================================
 
 #include <Arduino.h>
@@ -14,7 +14,7 @@
 #include "farben.h"
 #include "programme.h"
 
-#define FW_VERSION "0.7.1"
+#define FW_VERSION "0.7.2"
 
 // --- DISPLAY PINS (ESP32-S3) ---
 #define TFT_CS   10
@@ -83,19 +83,25 @@ const int INFO_SEITEN_ZEILEN = 8;
 int infoScrollZeile = 0;
 int infoGesamtZeilen = 0;
 
-// Saubere Flanken-Erkennung + Entprellung fuer alle 3 Taster
-bool lastStateProg  = HIGH;
-bool lastStateStart = HIGH;
-bool lastStateStopp = HIGH;
-unsigned long lastDebounceProg  = 0;
-unsigned long lastDebounceStart = 0;
-unsigned long lastDebounceStopp = 0;
+// Taster: saubere Flanken-Erkennung + Entprellung, gemeinsam fuer alle 3 Taster
+const unsigned long ENTPRELL_MS = 150;
+struct Taster {
+  int pin;
+  bool zuletzt;               // Zustand im vorigen Durchlauf
+  unsigned long entprellt;    // Zeitpunkt der letzten Flanke (Druck oder Loslassen)
+  unsigned long druckStart;   // Zeitpunkt des letzten akzeptierten Drucks
+  bool gedrueckt;             // neuer, entprellter Druck in diesem Durchlauf
+  bool losgelassen;           // Taste wurde in diesem Durchlauf losgelassen
+  bool unten;                 // Taste ist gerade gedrueckt (LOW)
+};
+Taster tasterGelb  = { PIN_BTN_PROG,  HIGH, 0, 0, false, false, false };
+Taster tasterGruen = { PIN_BTN_START, HIGH, 0, 0, false, false, false };
+Taster tasterRot   = { PIN_BTN_STOPP, HIGH, 0, 0, false, false, false };
 
 // Langer Druck auf Gelb (Timer-Vorwahl im Handbetrieb)
 const unsigned long LANG_DRUCK_MS = 600;
 bool gelbVerzoegert = false;      // Kurzer Druck wird erst beim Loslassen ausgewertet
 bool gelbLang = false;            // Langer Druck wurde bereits ausgeloest
-unsigned long gelbDruckStart = 0;
 
 // --- LVGL OBJEKTE ---
 lv_obj_t *scr;
@@ -1157,53 +1163,51 @@ void aendereSetupWert() {
   speichereEinstellungen();
 }
 
-void pruefeTaster() {
-  if (splashAktiv) return;
-  unsigned long jetzt = millis();
-
-  // Aktuelle Tasterzustaende einlesen
-  bool aktStopp = digitalRead(PIN_BTN_STOPP);
-  bool aktProg  = digitalRead(PIN_BTN_PROG);
-  bool aktStart = digitalRead(PIN_BTN_START);
-
-  // Waehrend des Auslaufs sind alle Tasten gesperrt
-  if (auslaufAktiv) {
-    gelbVerzoegert = false;
-    lastStateStopp = aktStopp;
-    lastStateProg = aktProg;
-    lastStateStart = aktStart;
-    return;
+// Liest einen Taster und setzt gedrueckt / losgelassen / unten fuer diesen Durchlauf.
+// Entprellt wird beim Druecken UND beim Loslassen (ENTPRELL_MS).
+void tasterLesen(Taster &t, unsigned long jetzt) {
+  bool aktuell = digitalRead(t.pin);
+  t.unten = (aktuell == LOW);
+  t.gedrueckt = (aktuell == LOW && t.zuletzt == HIGH && (jetzt - t.entprellt > ENTPRELL_MS));
+  t.losgelassen = (aktuell == HIGH && t.zuletzt == LOW);
+  if (t.gedrueckt) {
+    t.entprellt = jetzt;
+    t.druckStart = jetzt;
   }
+  if (t.losgelassen) {
+    t.entprellt = jetzt;
+  }
+  t.zuletzt = aktuell;
+}
 
-  // --- ROT: Nur bei Uebergang HIGH -> LOW (Neuer Tastendruck!) ---
-  if (aktStopp == LOW && lastStateStopp == HIGH && (jetzt - lastDebounceStopp > 150)) {
-    lastDebounceStopp = jetzt;
+// --- ROT: Stopp / Zurueck / Seite hoch ---
+void behandleRot() {
+  if (!tasterRot.gedrueckt) return;
 
-    if (ausgewaehlterModus == MODUS_INFO) {
-      infoScrollZeile = max(0, infoScrollZeile - INFO_SEITEN_ZEILEN);
-    } else if (ausgewaehlterModus == MODUS_SETUP) {
-      setupUntermenue = false;
-    } else if (ausgewaehlterModus == MODUS_MANUELL && manuellUntermenue) {
-      fertigMeldung = false;
-      if (manuellAktivRichtung != 0) {
-        stoppeManuell();
-      } else {
-        manuellUntermenue = false;
-      }
+  if (ausgewaehlterModus == MODUS_INFO) {
+    infoScrollZeile = max(0, infoScrollZeile - INFO_SEITEN_ZEILEN);
+  } else if (ausgewaehlterModus == MODUS_SETUP) {
+    setupUntermenue = false;
+  } else if (ausgewaehlterModus == MODUS_MANUELL && manuellUntermenue) {
+    fertigMeldung = false;
+    if (manuellAktivRichtung != 0) {
+      stoppeManuell();
     } else {
-      laeuft = false;
-      pausiert = false;
-      fertigMeldung = false;
-      manuellAktivRichtung = 0;
+      manuellUntermenue = false;
     }
-    tastenKlick();
+  } else {
+    laeuft = false;
+    pausiert = false;
+    fertigMeldung = false;
+    manuellAktivRichtung = 0;
   }
-  if (aktStopp == HIGH && lastStateStopp == LOW) lastDebounceStopp = jetzt;   // Prellen beim Loslassen
-  lastStateStopp = aktStopp;
+  tastenKlick();
+}
 
-  // --- GELB: Nur bei Uebergang HIGH -> LOW ---
-  if (aktProg == LOW && lastStateProg == HIGH && (jetzt - lastDebounceProg > 150)) {
-    lastDebounceProg = jetzt;
+// --- GELB: Programm waehlen / Richtung / Tempo + / Setup-Zeile / Timer (lang) ---
+void behandleGelb(unsigned long jetzt) {
+  // Neuer Druck
+  if (tasterGelb.gedrueckt) {
     fertigMeldung = false;
 
     if (ausgewaehlterModus == MODUS_MANUELL && manuellUntermenue) {
@@ -1211,7 +1215,6 @@ void pruefeTaster() {
         // Vorwahl: kurz = Richtung (beim Loslassen), lang = Timer
         gelbVerzoegert = true;
         gelbLang = false;
-        gelbDruckStart = jetzt;
       } else {
         // Tempo +: Wunschstufe setzen, Countdown startet bei jedem Druck neu
         int basis = (manuellWunschIdx >= 0) ? manuellWunschIdx : manuellStufenIndex;
@@ -1229,79 +1232,94 @@ void pruefeTaster() {
     tastenKlick();
   }
 
-  // Gelb gehalten: Timer weiterschalten (AUS -> 2 -> 3 -> 5 min)
-  if (gelbVerzoegert && aktProg == LOW && !gelbLang && (jetzt - gelbDruckStart >= LANG_DRUCK_MS) &&
+  // Gehalten: Timer weiterschalten (Werte aus programme.h)
+  if (gelbVerzoegert && tasterGelb.unten && !gelbLang && (jetzt - tasterGelb.druckStart >= LANG_DRUCK_MS) &&
       ausgewaehlterModus == MODUS_MANUELL && manuellUntermenue && manuellAktivRichtung == 0) {
     gelbLang = true;
     manuellTimerIdx = (manuellTimerIdx + 1) % ANZAHL_TIMER;
     tastenKlick();
   }
 
-  // Gelb losgelassen: kurzer Druck = Richtung wechseln
-  if (aktProg == HIGH && lastStateProg == LOW && gelbVerzoegert) {
+  // Losgelassen: kurzer Druck = Richtung wechseln
+  if (tasterGelb.losgelassen && gelbVerzoegert) {
     gelbVerzoegert = false;
     if (!gelbLang && ausgewaehlterModus == MODUS_MANUELL && manuellUntermenue && manuellAktivRichtung == 0) {
       manuellVorwahlRichtung = (manuellVorwahlRichtung == 1) ? -1 : 1;
     }
   }
-  if (aktProg == HIGH && lastStateProg == LOW) lastDebounceProg = jetzt;      // Prellen beim Loslassen
-  lastStateProg = aktProg;
+}
 
-  // --- GRUEN: Nur bei Uebergang HIGH -> LOW (Start <-> Pause <-> Weiter) ---
-  if (aktStart == LOW && lastStateStart == HIGH && (jetzt - lastDebounceStart > 150)) {
-    lastDebounceStart = jetzt;
-    fertigMeldung = false;
+// --- GRUEN: Start / Pause / Weiter / Untermenue oeffnen / Seite runter / Setup-Wert aendern ---
+void behandleGruen() {
+  if (!tasterGruen.gedrueckt) return;
+  fertigMeldung = false;
 
-    if (ausgewaehlterModus == MODUS_INFO) {
-      int maxStart = max(0, infoGesamtZeilen - INFO_SEITEN_ZEILEN);
-      infoScrollZeile = min(maxStart, infoScrollZeile + INFO_SEITEN_ZEILEN);
-    } else if (ausgewaehlterModus == MODUS_SETUP) {
-      if (!setupUntermenue) {
-        setupUntermenue = true;
-        setupZeile = 0;
-      } else {
-        aendereSetupWert();
-      }
-    } else if (ausgewaehlterModus == MODUS_MANUELL) {
-      if (!manuellUntermenue) {
-        manuellUntermenue = true;
-        manuellAktivRichtung = 0;
-        manuellStufenIndex = 0;
-      } else if (manuellAktivRichtung == 0) {
-        manuellStufenIndex = 0;
-        manuellAktivRichtung = manuellVorwahlRichtung;
-        laeuft = true;
-        int timerSek = manuellTimerSekunden[manuellTimerIdx];
-        manuellStartMillis = millis();
-        manuellMitTimer = (timerSek > 0);
-        manuellTimerEnde = millis() + (unsigned long)timerSek * 1000UL;
-        manuellWunschIdx = -1;
-        gelbVerzoegert = false;   // noch gehaltenes Gelb loest nach dem Start nichts mehr aus
-      } else if (manuellWunschIdx >= 0) {
-        manuellWunschIdx = -1;    // ABBRUCH: Tempo-Wunsch verwerfen
-      }
+  if (ausgewaehlterModus == MODUS_INFO) {
+    int maxStart = max(0, infoGesamtZeilen - INFO_SEITEN_ZEILEN);
+    infoScrollZeile = min(maxStart, infoScrollZeile + INFO_SEITEN_ZEILEN);
+  } else if (ausgewaehlterModus == MODUS_SETUP) {
+    if (!setupUntermenue) {
+      setupUntermenue = true;
+      setupZeile = 0;
     } else {
-      // Automatik-Programme: Start -> Pause -> Weiter
-      if (!laeuft) {
-        laeuft = true;
-        pausiert = false;
-        aktuellerSchritt = 0;
-        schrittStartMillis = millis();
-      } else if (!pausiert) {
-        pausiert = true;
-        Schritt s = programme[ausgewaehlterModus][aktuellerSchritt];
-        unsigned long vergangen = (millis() - schrittStartMillis) / 1000;
-        pauseRestSek = (s.dauerSek > vergangen) ? (s.dauerSek - vergangen) : 0;
-      } else {
-        pausiert = false;
-        Schritt s = programme[ausgewaehlterModus][aktuellerSchritt];
-        schrittStartMillis = millis() - ((s.dauerSek - pauseRestSek) * 1000);
-      }
+      aendereSetupWert();
     }
-    tastenKlick();
+  } else if (ausgewaehlterModus == MODUS_MANUELL) {
+    if (!manuellUntermenue) {
+      manuellUntermenue = true;
+      manuellAktivRichtung = 0;
+      manuellStufenIndex = 0;
+    } else if (manuellAktivRichtung == 0) {
+      manuellStufenIndex = 0;
+      manuellAktivRichtung = manuellVorwahlRichtung;
+      laeuft = true;
+      int timerSek = manuellTimerSekunden[manuellTimerIdx];
+      manuellStartMillis = millis();
+      manuellMitTimer = (timerSek > 0);
+      manuellTimerEnde = millis() + (unsigned long)timerSek * 1000UL;
+      manuellWunschIdx = -1;
+      gelbVerzoegert = false;   // noch gehaltenes Gelb loest nach dem Start nichts mehr aus
+    } else if (manuellWunschIdx >= 0) {
+      manuellWunschIdx = -1;    // ABBRUCH: Tempo-Wunsch verwerfen
+    }
+  } else {
+    // Automatik-Programme: Start -> Pause -> Weiter
+    if (!laeuft) {
+      laeuft = true;
+      pausiert = false;
+      aktuellerSchritt = 0;
+      schrittStartMillis = millis();
+    } else if (!pausiert) {
+      pausiert = true;
+      Schritt s = programme[ausgewaehlterModus][aktuellerSchritt];
+      unsigned long vergangen = (millis() - schrittStartMillis) / 1000;
+      pauseRestSek = (s.dauerSek > vergangen) ? (s.dauerSek - vergangen) : 0;
+    } else {
+      pausiert = false;
+      Schritt s = programme[ausgewaehlterModus][aktuellerSchritt];
+      schrittStartMillis = millis() - ((s.dauerSek - pauseRestSek) * 1000);
+    }
   }
-  if (aktStart == HIGH && lastStateStart == LOW) lastDebounceStart = jetzt;   // Prellen beim Loslassen
-  lastStateStart = aktStart;
+  tastenKlick();
+}
+
+void pruefeTaster() {
+  if (splashAktiv) return;
+  unsigned long jetzt = millis();
+
+  tasterLesen(tasterRot, jetzt);
+  tasterLesen(tasterGelb, jetzt);
+  tasterLesen(tasterGruen, jetzt);
+
+  // Waehrend des Auslaufs sind alle Tasten gesperrt
+  if (auslaufAktiv) {
+    gelbVerzoegert = false;
+    return;
+  }
+
+  behandleRot();
+  behandleGelb(jetzt);
+  behandleGruen();
 }
 
 void ausfuehrenAutomatik() {
