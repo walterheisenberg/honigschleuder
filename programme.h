@@ -80,6 +80,15 @@ const int ANZAHL_TIMER           = sizeof(manuellTimerSekunden) / sizeof(manuell
 const int MANUELL_TEMPO_WARTEZEIT_SEK = 3;
 
 // =====================================================================
+// TASTER
+// =====================================================================
+// Entprellzeit in MILLISEKUNDEN. Nach jedem Druck und jedem Loslassen wird
+// ein neuer Druck erst nach dieser Zeit akzeptiert. Kleiner = reagiert
+// schneller beim Tippen, groesser = unempfindlicher gegen prellende Taster.
+// Typisch sind 30 bis 50 ms.
+const unsigned long ENTPRELL_MS = 50;
+
+// =====================================================================
 // MOTOR-RAMPE (gilt fuer alle Betriebsarten)
 // =====================================================================
 // Die Drehzahl aendert sich in Schritten von RAMPE_SCHRITT_PROZENT alle

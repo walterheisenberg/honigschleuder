@@ -2,7 +2,7 @@
 
 Moderne, gut ablesbare Benutzeroberfläche und Ablaufsteuerung für eine **Selbstwende-Honigschleuder** auf Basis eines **ESP32-S3** und eines **320×240 ILI9341-Farbdisplays** (LVGL 9) – entwickelt für die **Imkerei Lindlein**.
 
-Aktuelle Version: **`v0.7.4`** (siehe [`changelog.md`](changelog.md))
+Aktuelle Version: **`v0.7.5`** (siehe [`changelog.md`](changelog.md))
 
 ---
 
@@ -76,7 +76,7 @@ Aktuelle Version: **`v0.7.4`** (siehe [`changelog.md`](changelog.md))
 ```text
 honigschleuder/
 ├── honigschleuder.ino   # Hauptprogramm (UI-Aufbau, Taster-Logik, Ablaufsteuerung, Buzzer, Setup)
-├── programme.h          # Schleuderprogramme (Phasen, Drehzahlen, Zeiten), Hand-Stufen (%), Timer-Laufzeiten (s), Countdown (s), Motor-Rampe, Menünamen
+├── programme.h          # Schleuderprogramme (Phasen, Drehzahlen, Zeiten), Hand-Stufen (%), Timer-Laufzeiten (s), Countdown (s), Entprellzeit, Motor-Rampe, Menünamen
 ├── farben.h             # Farbkonzepte (Konzept 1: Tageslicht, Konzept 2: Industrie-Ampel)
 ├── lv_conf.h            # Optimierte LVGL-9-Konfiguration (Schriften & aktive Widgets)
 ├── diagram.json         # Wokwi-Schaltplan für Simulation

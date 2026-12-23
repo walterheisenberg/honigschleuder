@@ -1,6 +1,6 @@
 // =====================================================================
 // Honigschleuder Steuerung - Display UI
-// Version: 0.7.4 (Exakte Pause/Weiter-Rechnung, Phasenwechsel ohne Drift)
+// Version: 0.7.5 (Entprellzeit 50 ms, einstellbar in programme.h)
 // =====================================================================
 
 #include <Arduino.h>
@@ -14,7 +14,7 @@
 #include "farben.h"
 #include "programme.h"
 
-#define FW_VERSION "0.7.4"
+#define FW_VERSION "0.7.5"
 
 // --- DISPLAY PINS (ESP32-S3) ---
 #define TFT_CS   10
@@ -83,7 +83,7 @@ int infoScrollZeile = 0;
 int infoGesamtZeilen = 0;
 
 // Taster: saubere Flanken-Erkennung + Entprellung, gemeinsam fuer alle 3 Taster
-const unsigned long ENTPRELL_MS = 150;
+// (Entprellzeit ENTPRELL_MS steht in programme.h)
 struct Taster {
   int pin;
   bool zuletzt;               // Zustand im vorigen Durchlauf

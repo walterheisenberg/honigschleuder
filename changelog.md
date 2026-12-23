@@ -5,7 +5,17 @@ Alle wichtigen Änderungen an der Benutzeroberfläche und Steuerungslogik der au
 
 ---
 
-## [v0.7.4] – Aktuell
+## [v0.7.5] – Aktuell
+### Geändert
+- **Entprellzeit 50 ms statt 150 ms:** Mit 150 ms wurde bei normalem Tipp-Tempo nur der erste Druck erkannt, weil die Sperre auch nach dem Loslassen gilt (seit v0.5.1). Besonders `TEMPO +` fühlte sich dadurch träge an. Jetzt werden bis etwa 6 Tipps pro Sekunde zuverlässig erkannt, auch bei prellenden Tastern (bis 20 ms).
+- **Einstellbar in `programme.h`:** Die Konstante `ENTPRELL_MS` steht jetzt dort (Abschnitt `TASTER`), typisch sind 30 bis 50 ms. Prellen die Taster an der echten Hardware stärker, kann der Wert dort erhöht werden.
+
+### Test
+- Rechner-Simulation mit der echten `tasterLesen()`-Funktion: bei Prellen bis 20 ms und je 80 ms Druck und Pause werden alle 10 Tipps erkannt, keine Doppelauslösung in 500 Läufen pro Muster. Langer Druck mit Prellen beim Loslassen: 0 Fehlauslösungen in 5.000 Läufen.
+
+---
+
+## [v0.7.4]
 ### Behoben
 - **Pause und Weiter im Automatikbetrieb:** Beim Fortsetzen ging bisher der Sekundenbruchteil der laufenden Phase verloren (die Restzeit wurde nur in ganzen Sekunden gespeichert). Jede Pause verlängerte die Phase um bis zu knapp 1 s. Jetzt wird beim Pausieren nur der Zeitpunkt gemerkt (`pauseStartMillis`) und beim Fortsetzen die Pausendauer auf die Startzeit der Phase aufgeschlagen. Das ist exakt und überlaufsicher. `pauseRestSek` dient nur noch der Anzeige.
 - **Phasenwechsel ohne Drift:** Die nächste Phase beginnt zum exakten Ende der vorherigen (`schrittStartMillis += Dauer`) statt zum Zeitpunkt des nächsten `loop()`-Durchlaufs.
