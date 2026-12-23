@@ -5,7 +5,19 @@ Alle wichtigen Änderungen an der Benutzeroberfläche und Steuerungslogik der au
 
 ---
 
-## [v0.8.0] – Aktuell
+## [v0.9.0] – Aktuell
+### Geändert
+- **Display 480×320** (ST7796S oder ILI9488) statt ILI9341 320×240. Treiberbibliothek ist jetzt **LovyanGFX**.
+- **Darstellung ausgelagert:** Der gesamte Grafik- und Displaycode steht in `anzeige_variante1.h` bzw. `anzeige_variante2.h`. Das Hauptprogramm übergibt nur noch die Struktur `AnzeigeDaten`. Auswahl über `ANZEIGE_VARIANTE` in `honigschleuder.ino`.
+- **Zwei Layouts:** Variante 1 mit gewohnter Aufteilung, Variante 2 als Fernanzeige mit großen Ziffern, farbigem Statusbalken und Phasen-Zeitstrahl.
+
+### Hinweis
+- In `lv_conf.h` werden zusätzliche Montserrat-Schriften benötigt (16, 18, 20, 24, 28, 36, 48 je nach Variante). Fehlt eine, meldet der Compiler sie.
+- Der Wokwi-Schaltplan passt noch zum 320×240-Display.
+
+---
+
+## [v0.8.0]
 ### Hinzugefügt
 - **Temperatur- und Luftfeuchte-Anzeige (DHT22):** Rechts in der Fußzeile, neben dem Fortschrittsbalken, erscheinen Temperatur und relative Luftfeuchte (`22.5°C  48%`) in kleiner, gedämpfter Schrift. Der Fortschrittsbalken wird dafür um 82 px kürzer. Die Anzeige bleibt in allen Menüs sichtbar. Der DHT22 hängt mit der Datenleitung an **GPIO 15**.
 - **Gelbe Warnfarbe bei hoher Feuchte:** Ab einer Luftfeuchte von 60 % aufwärts wird der Feuchtewert gelb (Konzept Tageslicht: Bernstein). Verglichen wird der angezeigte, gerundete Wert. Die Schwelle steht in `programme.h` (`LUFTFEUCHTE_WARNUNG_PROZENT`).

@@ -1,8 +1,8 @@
 # Automatische Honigschleuder-Steuerung (ESP32-S3 & LVGL 9)
 
-Moderne, gut ablesbare Benutzeroberfläche und Ablaufsteuerung für eine **Selbstwende-Honigschleuder** auf Basis eines **ESP32-S3** und eines **320×240 ILI9341-Farbdisplays** (LVGL 9) – entwickelt für die **Imkerei Lindlein**.
+Moderne, gut ablesbare Benutzeroberfläche und Ablaufsteuerung für eine **Selbstwende-Honigschleuder** auf Basis eines **ESP32-S3** und eines **480×320-Farbdisplays (ST7796S oder ILI9488)** (LVGL 9) – entwickelt für die **Imkerei Lindlein**.
 
-Aktuelle Version: **`v0.8.0`** (siehe [`changelog.md`](changelog.md))
+Aktuelle Version: **`v0.9.0`** (siehe [`changelog.md`](changelog.md))
 
 ---
 
@@ -46,7 +46,9 @@ Aktuelle Version: **`v0.8.0`** (siehe [`changelog.md`](changelog.md))
 
 ## Hardware & Pin-Belegung (ESP32-S3)
 
-### Display (ILI9341, 320×240, Hardware-SPI)
+### Display (ST7796S oder ILI9488, 480×320, Hardware-SPI)
+
+Benötigte Bibliothek: **LovyanGFX**. Der Controller wird oben in `anzeige_varianteX.h` mit `DISPLAY_ST7796` gewählt.
 
 | Display-Pin | ESP32-S3 GPIO | Beschreibung |
 | :--- | :---: | :--- |
@@ -89,6 +91,8 @@ Benötigte Bibliothek: **DHT sensor library** von Adafruit (dazu Adafruit Unifie
 honigschleuder/
 ├── honigschleuder.ino   # Hauptprogramm (UI-Aufbau, Taster-Logik, Ablaufsteuerung, Buzzer, Setup)
 ├── programme.h          # Schleuderprogramme (Phasen, Drehzahlen, Zeiten), Hand-Stufen (%), Timer-Laufzeiten (s), Countdown (s), Entprellzeit, Sensor (Warnschwelle, Intervall), Motor-Rampe, Menünamen
+├── anzeige_variante1.h  # Darstellung 480×320: gewohnte Aufteilung (inkl. Display-Treiber)
+├── anzeige_variante2.h  # Darstellung 480×320: Fernanzeige mit Zeitstrahl
 ├── farben.h             # Farbkonzepte (Konzept 1: Tageslicht, Konzept 2: Industrie-Ampel)
 ├── lv_conf.h            # Optimierte LVGL-9-Konfiguration (Schriften & aktive Widgets)
 ├── diagram.json         # Wokwi-Schaltplan für Simulation
@@ -153,5 +157,7 @@ Die Tonhöhen lassen sich im Sketch am Anfang des Buzzer-Blocks ändern (`TON_�
 ---
 
 ## Wokwi-Simulation
+
+Hinweis: Ab v0.9.0 passt die Anzeige nicht mehr zum 320×240-Display im Schaltplan `diagramm.json`. Der Plan beschreibt den Stand v0.8.0.
 
 Die mitgelieferte `diagramm.json` enthält Buzzer (Pin `1` an GND, Pin `2` an GPIO 7) und DHT22 (Datenleitung an GPIO 15). In Wokwi in `libraries.txt` die Zeile `DHT sensor library` ergänzen.
