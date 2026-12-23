@@ -1,6 +1,6 @@
 // =====================================================================
 // Honigschleuder Steuerung - Display UI
-// Version: 0.7.2 (Tastenlogik zusammengefasst, keine Funktionsaenderung)
+// Version: 0.7.3 (Info-Text ohne String, Lauf-Ende zentral in beendeLauf)
 // =====================================================================
 
 #include <Arduino.h>
@@ -14,7 +14,7 @@
 #include "farben.h"
 #include "programme.h"
 
-#define FW_VERSION "0.7.2"
+#define FW_VERSION "0.7.3"
 
 // --- DISPLAY PINS (ESP32-S3) ---
 #define TFT_CS   10
@@ -48,7 +48,6 @@ unsigned long splashStartMillis = 0;
 int ausgewaehlterModus = 0;
 bool laeuft = false;
 bool pausiert = false;
-bool fertigMeldung = false;
 
 int aktuellerSchritt = 0;
 unsigned long schrittStartMillis = 0;
@@ -68,7 +67,6 @@ unsigned long manuellStartMillis = 0; // millis()-Zeitpunkt des Starts (fuer die
 
 // Auslauf nach Stopp (Anzeige AUSLAUF, danach BEREIT + Ton)
 bool auslaufAktiv = false;
-bool auslaufRegulaer = false;     // true = Programm/Timer regulaer beendet, false = Abbruch (Rot)
 unsigned long auslaufEnde = 0;    // millis()-Zeitpunkt, an dem der Auslauf endet
 
 // SETUP-Menue (Menuepunkt 6)
@@ -410,45 +408,70 @@ unsigned long berechneGesamtRestSek(int modusIdx, int aktSchritt, unsigned long 
 }
 
 // Baut den seitenweise blaetterbaren Text fuer "5: PROG-INFO" zusammen (8 Zeilen pro Seite)
-String baueProgrammInfoText() {
-  String alleZeilen[45];
-  int z = 0;
+// Programm-Info: Jede Zeile wird per snprintf in einen festen Puffer geschrieben.
+// Kein String, keine Heap-Allokation, keine Fragmentierung.
+const int INFO_ZEILE_MAX = 48;                               // Zeichen pro Zeile inkl. Ende
+char infoPuffer[INFO_SEITEN_ZEILEN * INFO_ZEILE_MAX];        // Text einer Seite
 
-  char verZeile[64];
-  snprintf(verZeile, sizeof(verZeile), "Imkerei Lindlein - SW v%s", FW_VERSION);
-  alleZeilen[z++] = String(verZeile);
+// Gesamtzahl der Zeilen: Kopfzeile + je Programm (Titel + Phasen) + Trennlinien
+int infoZeilenAnzahl() {
+  int z = 1;
+  for (int p = 0; p < ANZAHL_AUTO_PROG; p++) z += 1 + schrittAnzahl[p];
+  z += ANZAHL_AUTO_PROG - 1;
+  return z;
+}
 
+// Schreibt Zeile "index" (0-basiert) in buf
+void infoZeile(int index, char* buf, size_t groesse) {
+  buf[0] = '\0';
+  if (index == 0) {
+    snprintf(buf, groesse, "Imkerei Lindlein - SW v%s", FW_VERSION);
+    return;
+  }
+  int pos = 1;
   for (int p = 0; p < ANZAHL_AUTO_PROG; p++) {
-    unsigned long ges = berechneGesamtDauerSek(p);
-    char kopf[64];
-    snprintf(kopf, sizeof(kopf), "%s (Gesamt %lu:%02lu)", modusNamen[p], ges / 60, ges % 60);
-    if (z < 45) alleZeilen[z++] = String(kopf);
-
-    for (int s = 0; s < schrittAnzahl[p]; s++) {
+    if (index == pos) {
+      unsigned long ges = berechneGesamtDauerSek(p);
+      snprintf(buf, groesse, "%s (Gesamt %lu:%02lu)", modusNamen[p], ges / 60, ges % 60);
+      return;
+    }
+    pos++;
+    if (index < pos + schrittAnzahl[p]) {
+      int s = index - pos;
       Schritt ph = programme[p][s];
       const char* rTxt = (ph.richtung == 1) ? "Rechts" : (ph.richtung == -1 ? "Links " : "Pause ");
-      char zeile[64];
-      snprintf(zeile, sizeof(zeile), "  P%d: %s %3d%%  %lu:%02lu",
+      snprintf(buf, groesse, "  P%d: %s %3d%%  %lu:%02lu",
                s + 1, rTxt, ph.drehzahl, ph.dauerSek / 60, ph.dauerSek % 60);
-      if (z < 45) alleZeilen[z++] = String(zeile);
+      return;
     }
-    if (p < ANZAHL_AUTO_PROG - 1 && z < 45) {
-      alleZeilen[z++] = "------------------------";
+    pos += schrittAnzahl[p];
+    if (p < ANZAHL_AUTO_PROG - 1) {
+      if (index == pos) {
+        snprintf(buf, groesse, "------------------------");
+        return;
+      }
+      pos++;
     }
   }
+}
 
-  infoGesamtZeilen = z;
+// Baut den Text der aktuellen Seite (INFO_SEITEN_ZEILEN Zeilen ab infoScrollZeile)
+void baueProgrammInfoText(char* ziel, size_t groesse) {
+  infoGesamtZeilen = infoZeilenAnzahl();
   int maxStart = max(0, infoGesamtZeilen - INFO_SEITEN_ZEILEN);
   if (infoScrollZeile > maxStart) infoScrollZeile = maxStart;
   if (infoScrollZeile < 0) infoScrollZeile = 0;
 
-  String ausgabe = "";
+  ziel[0] = '\0';
+  size_t laenge = 0;
   int ende = min(infoGesamtZeilen, infoScrollZeile + INFO_SEITEN_ZEILEN);
   for (int i = infoScrollZeile; i < ende; i++) {
-    ausgabe += alleZeilen[i];
-    if (i < ende - 1) ausgabe += "\n";
+    char zeile[INFO_ZEILE_MAX];
+    infoZeile(i, zeile, sizeof(zeile));
+    int n = snprintf(ziel + laenge, groesse - laenge, "%s%s", zeile, (i < ende - 1) ? "\n" : "");
+    if (n < 0 || (size_t)n >= groesse - laenge) break;
+    laenge += n;
   }
-  return ausgabe;
 }
 
 void wendeFarbKonzeptAn() {
@@ -729,7 +752,6 @@ void aktualisiereUI() {
   static int lastKonzept = -1;
   static bool lastLaeuft = false;
   static bool lastPausiert = false;
-  static bool lastFertig = false;
   static bool lastManuellSub = false;
   static int lastManuellVorwahl = -1;
   static int lastSchritt = -1;
@@ -785,7 +807,6 @@ void aktualisiereUI() {
       ausgewaehlterModus == lastModus &&
       laeuft == lastLaeuft &&
       pausiert == lastPausiert &&
-      fertigMeldung == lastFertig &&
       manuellUntermenue == lastManuellSub &&
       manuellVorwahlRichtung == lastManuellVorwahl &&
       aktuellerSchritt == lastSchritt &&
@@ -808,7 +829,6 @@ void aktualisiereUI() {
   lastModus = ausgewaehlterModus;
   lastLaeuft = laeuft;
   lastPausiert = pausiert;
-  lastFertig = fertigMeldung;
   lastManuellSub = manuellUntermenue;
   lastManuellVorwahl = manuellVorwahlRichtung;
   lastSchritt = aktuellerSchritt;
@@ -834,8 +854,8 @@ void aktualisiereUI() {
   // --- ZUSTAND: MENUEPUNKT 5 (PROGRAMM-INFO UEBERSICHT, SEITENWEISE) ---
   if (ausgewaehlterModus == MODUS_INFO) {
     setzeAnsicht(1);
-    String txt = baueProgrammInfoText();
-    lv_label_set_text(lbl_info_text, txt.c_str());
+    baueProgrammInfoText(infoPuffer, sizeof(infoPuffer));
+    lv_label_set_text(lbl_info_text, infoPuffer);
 
     int gesamtSeiten = max(1, (infoGesamtZeilen + INFO_SEITEN_ZEILEN - 1) / INFO_SEITEN_ZEILEN);
     int aktuelleSeite = (infoScrollZeile / INFO_SEITEN_ZEILEN) + 1;
@@ -1102,11 +1122,10 @@ void motorUpdate() {
 // Display AUSLAUF_ANZEIGE_SEK Sekunden lang AUSLAUF, danach BEREIT mit Ton.
 // Waehrend des Auslaufs sind die Tasten gesperrt.
 // =====================================================================
-void starteAuslauf() {
+void starteAuslauf(bool regulaer) {
   auslaufAktiv = true;
-  auslaufRegulaer = fertigMeldung;   // gesetzt bei Programmende bzw. Timer-Ende
   auslaufEnde = millis() + (unsigned long)AUSLAUF_ANZEIGE_SEK * 1000UL;
-  stoppSignal(auslaufRegulaer);
+  stoppSignal(regulaer);
 }
 
 // Ton beim Wechsel zu BEREIT (Setup: "Ton Programmende")
@@ -1118,21 +1137,23 @@ void auslaufUpdate() {
   if (!auslaufAktiv) return;
   if ((long)(millis() - auslaufEnde) >= 0) {
     auslaufAktiv = false;
-    fertigMeldung = false;
     bereitSignal();
-    auslaufRegulaer = false;
   }
 }
 
-// Haelt den Motor im Handbetrieb an und loescht den Timer
-void stoppeManuell() {
+// Beendet jeden Lauf (Automatik oder Handbetrieb) an EINER Stelle:
+// setzt alle Laufzustaende zurueck und startet den Auslauf.
+//   regulaer = true:  Programmende bzw. Timer-Ende (fallender Doppelton)
+//   regulaer = false: Abbruch mit Rot (langer tiefer Ton)
+void beendeLauf(bool regulaer) {
+  laeuft = false;
+  pausiert = false;
   manuellAktivRichtung = 0;
   manuellStufenIndex = 0;
   manuellMitTimer = false;
   manuellWunschIdx = -1;
-  laeuft = false;
+  starteAuslauf(regulaer);
 }
-
 // Timer im Handbetrieb: schaltet nach Ablauf selbststaendig ab und piept 3x
 void pruefeManuellTimer() {
   if (!(laeuft && manuellAktivRichtung != 0)) return;
@@ -1146,8 +1167,7 @@ void pruefeManuellTimer() {
 
   // Laufzeit-Timer abgelaufen: stoppen und 3x piepen
   if (manuellMitTimer && (long)(millis() - manuellTimerEnde) >= 0) {
-    stoppeManuell();
-    fertigMeldung = true;   // regulaeres Ende (bestimmt den Ton nach dem Auslauf)
+    beendeLauf(true);
   }
 }
 
@@ -1183,32 +1203,27 @@ void tasterLesen(Taster &t, unsigned long jetzt) {
 // --- ROT: Stopp / Zurueck / Seite hoch ---
 void behandleRot() {
   if (!tasterRot.gedrueckt) return;
+  tastenKlick();   // vor beendeLauf(): der Stopp-Ton ersetzt den Klick
 
   if (ausgewaehlterModus == MODUS_INFO) {
     infoScrollZeile = max(0, infoScrollZeile - INFO_SEITEN_ZEILEN);
   } else if (ausgewaehlterModus == MODUS_SETUP) {
     setupUntermenue = false;
   } else if (ausgewaehlterModus == MODUS_MANUELL && manuellUntermenue) {
-    fertigMeldung = false;
     if (manuellAktivRichtung != 0) {
-      stoppeManuell();
+      beendeLauf(false);        // Abbruch im Handbetrieb
     } else {
       manuellUntermenue = false;
     }
-  } else {
-    laeuft = false;
-    pausiert = false;
-    fertigMeldung = false;
-    manuellAktivRichtung = 0;
+  } else if (laeuft) {
+    beendeLauf(false);          // Abbruch im Automatikbetrieb
   }
-  tastenKlick();
 }
 
 // --- GELB: Programm waehlen / Richtung / Tempo + / Setup-Zeile / Timer (lang) ---
 void behandleGelb(unsigned long jetzt) {
   // Neuer Druck
   if (tasterGelb.gedrueckt) {
-    fertigMeldung = false;
 
     if (ausgewaehlterModus == MODUS_MANUELL && manuellUntermenue) {
       if (manuellAktivRichtung == 0) {
@@ -1252,7 +1267,6 @@ void behandleGelb(unsigned long jetzt) {
 // --- GRUEN: Start / Pause / Weiter / Untermenue oeffnen / Seite runter / Setup-Wert aendern ---
 void behandleGruen() {
   if (!tasterGruen.gedrueckt) return;
-  fertigMeldung = false;
 
   if (ausgewaehlterModus == MODUS_INFO) {
     int maxStart = max(0, infoGesamtZeilen - INFO_SEITEN_ZEILEN);
@@ -1327,8 +1341,7 @@ void ausfuehrenAutomatik() {
   if ((millis() - schrittStartMillis) / 1000 >= s.dauerSek) {
     aktuellerSchritt++;
     if (aktuellerSchritt >= schrittAnzahl[ausgewaehlterModus]) {
-      laeuft = false;
-      fertigMeldung = true;   // regulaeres Ende (bestimmt den Ton nach dem Auslauf)
+      beendeLauf(true);   // regulaeres Programmende
     } else {
       schrittStartMillis = millis();
     }
@@ -1377,13 +1390,10 @@ void loop() {
   }
   pruefeManuellTimer();
 
-  // Start bzw. Stopp erkannt (Programmende, Timer-Ende, Rot): Signal, bei Stopp Auslauf starten
+  // Start erkannt: Signal (der Stopp wird zentral in beendeLauf() behandelt)
   static bool laeuftVorher = false;
   if (!laeuftVorher && laeuft && ausgewaehlterModus <= MODUS_MANUELL) {
     startSignal();
-  }
-  if (laeuftVorher && !laeuft && ausgewaehlterModus <= MODUS_MANUELL) {
-    starteAuslauf();
   }
   laeuftVorher = laeuft;
   auslaufUpdate();

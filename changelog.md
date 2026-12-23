@@ -5,7 +5,15 @@ Alle wichtigen Änderungen an der Benutzeroberfläche und Steuerungslogik der au
 
 ---
 
-## [v0.7.2] – Aktuell
+## [v0.7.3] – Aktuell
+### Geändert (intern, keine Funktionsänderung)
+- **`5: PROG-INFO` ohne `String`:** Die Zeilen der Programmübersicht werden einzeln per `snprintf` in einen festen Puffer (`infoPuffer`, 384 Byte) geschrieben. Es gibt keine dynamische Speicherverwaltung mehr, damit auch keine Heap-Fragmentierung auf dem ESP32. Die Ausgabe ist zeichengleich zur bisherigen. Die frühere Begrenzung auf 45 Zeilen entfällt, die Zeilenzahl wird berechnet.
+- **Lauf-Ende zentral in `beendeLauf(regulaer)`:** Programmende, Timer-Ende und Abbruch mit Rot rufen nur noch diese eine Funktion auf. Sie setzt alle Laufzustände zurück (Lauf, Pause, Handbetrieb, Timer, Tempo-Wunsch) und startet den Auslauf mit dem passenden Ton. Die Variablen `fertigMeldung` und `auslaufRegulaer` sowie die Zustandserkennung für den Stopp in `loop()` entfallen. Es kann dadurch kein falscher Ton nach dem Auslauf mehr entstehen.
+- **Rot im Stand ohne Wirkung:** Rot löst nur noch dann einen Abbruch und Auslauf aus, wenn tatsächlich ein Lauf aktiv ist.
+
+---
+
+## [v0.7.2]
 ### Geändert (intern, keine Funktionsänderung)
 - **Tastenlogik zusammengefasst:** Die dreimal fast gleich geschriebene Tasterabfrage ist durch eine gemeinsame `Taster`-Struktur und die Funktion `tasterLesen()` ersetzt. Sie erkennt Druck, Loslassen und gehaltene Taste und entprellt (150 ms) sowohl beim Drücken als auch beim Loslassen. Die Konstante `ENTPRELL_MS` steht an einer Stelle.
 - **Eine Funktion pro Taster:** `behandleRot()`, `behandleGelb()` und `behandleGruen()` enthalten die jeweilige Bedienlogik, `pruefeTaster()` liest nur noch ein und ruft sie auf. Die Bedienung bleibt unverändert.
