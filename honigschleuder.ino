@@ -1,6 +1,6 @@
 // =====================================================================
 // Honigschleuder Steuerung - Display UI
-// Version: 0.7.3 (Info-Text ohne String, Lauf-Ende zentral in beendeLauf)
+// Version: 0.7.4 (Exakte Pause/Weiter-Rechnung, Phasenwechsel ohne Drift)
 // =====================================================================
 
 #include <Arduino.h>
@@ -14,7 +14,7 @@
 #include "farben.h"
 #include "programme.h"
 
-#define FW_VERSION "0.7.3"
+#define FW_VERSION "0.7.4"
 
 // --- DISPLAY PINS (ESP32-S3) ---
 #define TFT_CS   10
@@ -51,7 +51,8 @@ bool pausiert = false;
 
 int aktuellerSchritt = 0;
 unsigned long schrittStartMillis = 0;
-unsigned long pauseRestSek = 0;
+unsigned long pauseRestSek = 0;      // Restzeit der Phase in Sekunden (Anzeige waehrend der Pause)
+unsigned long pauseStartMillis = 0;  // Zeitpunkt, an dem die Pause begonnen hat
 
 // Manueller Modus & Untermenue
 bool manuellUntermenue = false;
@@ -1305,13 +1306,14 @@ void behandleGruen() {
       schrittStartMillis = millis();
     } else if (!pausiert) {
       pausiert = true;
+      pauseStartMillis = millis();
       Schritt s = programme[ausgewaehlterModus][aktuellerSchritt];
-      unsigned long vergangen = (millis() - schrittStartMillis) / 1000;
-      pauseRestSek = (s.dauerSek > vergangen) ? (s.dauerSek - vergangen) : 0;
+      unsigned long vergangen = (pauseStartMillis - schrittStartMillis) / 1000;
+      pauseRestSek = (s.dauerSek > vergangen) ? (s.dauerSek - vergangen) : 0;   // nur fuer die Anzeige
     } else {
       pausiert = false;
-      Schritt s = programme[ausgewaehlterModus][aktuellerSchritt];
-      schrittStartMillis = millis() - ((s.dauerSek - pauseRestSek) * 1000);
+      // Pausendauer auf die Startzeit der Phase aufschlagen: exakt, ohne Rundung auf Sekunden
+      schrittStartMillis += millis() - pauseStartMillis;
     }
   }
   tastenKlick();
@@ -1343,7 +1345,7 @@ void ausfuehrenAutomatik() {
     if (aktuellerSchritt >= schrittAnzahl[ausgewaehlterModus]) {
       beendeLauf(true);   // regulaeres Programmende
     } else {
-      schrittStartMillis = millis();
+      schrittStartMillis += s.dauerSek * 1000UL;   // exakter Phasenwechsel, kein Drift durch loop()-Latenz
     }
   }
 }

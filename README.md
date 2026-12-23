@@ -2,7 +2,7 @@
 
 Moderne, gut ablesbare Benutzeroberfläche und Ablaufsteuerung für eine **Selbstwende-Honigschleuder** auf Basis eines **ESP32-S3** und eines **320×240 ILI9341-Farbdisplays** (LVGL 9) – entwickelt für die **Imkerei Lindlein**.
 
-Aktuelle Version: **`v0.7.3`** (siehe [`changelog.md`](changelog.md))
+Aktuelle Version: **`v0.7.4`** (siehe [`changelog.md`](changelog.md))
 
 ---
 

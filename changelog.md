@@ -5,7 +5,17 @@ Alle wichtigen Änderungen an der Benutzeroberfläche und Steuerungslogik der au
 
 ---
 
-## [v0.7.3] – Aktuell
+## [v0.7.4] – Aktuell
+### Behoben
+- **Pause und Weiter im Automatikbetrieb:** Beim Fortsetzen ging bisher der Sekundenbruchteil der laufenden Phase verloren (die Restzeit wurde nur in ganzen Sekunden gespeichert). Jede Pause verlängerte die Phase um bis zu knapp 1 s. Jetzt wird beim Pausieren nur der Zeitpunkt gemerkt (`pauseStartMillis`) und beim Fortsetzen die Pausendauer auf die Startzeit der Phase aufgeschlagen. Das ist exakt und überlaufsicher. `pauseRestSek` dient nur noch der Anzeige.
+- **Phasenwechsel ohne Drift:** Die nächste Phase beginnt zum exakten Ende der vorherigen (`schrittStartMillis += Dauer`) statt zum Zeitpunkt des nächsten `loop()`-Durchlaufs.
+
+### Test
+- 2.000 Programmläufe mit zufälligen Pausen (0 bis 11 pro Lauf, auch direkt vor dem Überlauf von `millis()`): Abweichung der Programmdauer von Soll plus Pausen vorher bis zu 8,05 s, jetzt 0 ms.
+
+---
+
+## [v0.7.3]
 ### Geändert (intern, keine Funktionsänderung)
 - **`5: PROG-INFO` ohne `String`:** Die Zeilen der Programmübersicht werden einzeln per `snprintf` in einen festen Puffer (`infoPuffer`, 384 Byte) geschrieben. Es gibt keine dynamische Speicherverwaltung mehr, damit auch keine Heap-Fragmentierung auf dem ESP32. Die Ausgabe ist zeichengleich zur bisherigen. Die frühere Begrenzung auf 45 Zeilen entfällt, die Zeilenzahl wird berechnet.
 - **Lauf-Ende zentral in `beendeLauf(regulaer)`:** Programmende, Timer-Ende und Abbruch mit Rot rufen nur noch diese eine Funktion auf. Sie setzt alle Laufzustände zurück (Lauf, Pause, Handbetrieb, Timer, Tempo-Wunsch) und startet den Auslauf mit dem passenden Ton. Die Variablen `fertigMeldung` und `auslaufRegulaer` sowie die Zustandserkennung für den Stopp in `loop()` entfallen. Es kann dadurch kein falscher Ton nach dem Auslauf mehr entstehen.
