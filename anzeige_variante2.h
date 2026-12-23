@@ -404,71 +404,21 @@ static lv_obj_t *lbl_pfeil, *lbl_richtung, *lbl_tempo, *bar_tempo;
 static lv_obj_t *strahl[ANZEIGE_MAX_PHASEN], *strahl_lbl[ANZEIGE_MAX_PHASEN];
 static lv_obj_t *lbl_hinweis;
 
-// --- Grosse Ziffern aus 7 Segmenten (keine zusaetzliche Schrift noetig) ---
-const int ZIF_B = 60, ZIF_H = 112, ZIF_D = 14, ZIF_LUECKE = 10, ZIF_MAX = 5;
-static lv_obj_t *ziffern_feld;
-static lv_obj_t *segment[ZIF_MAX][7];
-static lv_obj_t *doppelpunkt[2];
-
-// Segmente als Bits: a=1 b=2 c=4 d=8 e=16 f=32 g=64
-static uint8_t segmentMuster(char c) {
-  static const uint8_t zahl[10] = { 63, 6, 91, 79, 102, 109, 125, 7, 127, 111 };
-  if (c >= '0' && c <= '9') return zahl[c - '0'];
-  if (c == 'A') return 119;
-  if (c == 'U') return 62;
-  if (c == 'S') return 109;
-  if (c == '-') return 64;
-  return 0;
+// --- Grosse Zeitanzeige in Montserrat (schrift_zeit_gross.c / _mittel.c) ---
+extern "C" {
+  LV_FONT_DECLARE(schrift_zeit_gross);    // 140 px, bis 4 Zeichen ("4:35")
+  LV_FONT_DECLARE(schrift_zeit_mittel);   // 112 px, ab 5 Zeichen ("12:34")
 }
+const int ZEIT_X = 2, ZEIT_B = 340, ZEIT_MITTE_Y = 151;
+static lv_obj_t *lbl_zeit;
 
-static void erstelleZiffern(int x, int y) {
-  ziffern_feld = neueBox(scr, x, y, 316, ZIF_H, 0);
-  lv_obj_set_style_bg_opa(ziffern_feld, LV_OPA_TRANSP, 0);
-  const int halb = (ZIF_H + ZIF_D) / 2;   // Laenge der senkrechten Balken (ueberlappend)
-  const int mitte = (ZIF_H - ZIF_D) / 2;
-  const int pos[7][4] = {
-    { 0,             0,             ZIF_B, ZIF_D },  // a
-    { ZIF_B - ZIF_D, 0,             ZIF_D, halb  },  // b
-    { ZIF_B - ZIF_D, mitte,         ZIF_D, halb  },  // c
-    { 0,             ZIF_H - ZIF_D, ZIF_B, ZIF_D },  // d
-    { 0,             mitte,         ZIF_D, halb  },  // e
-    { 0,             0,             ZIF_D, halb  },  // f
-    { 0,             mitte,         ZIF_B, ZIF_D }   // g
-  };
-  for (int z = 0; z < ZIF_MAX; z++)
-    for (int s = 0; s < 7; s++)
-      segment[z][s] = neueBox(ziffern_feld, pos[s][0], pos[s][1], pos[s][2], pos[s][3], 2);
-  for (int i = 0; i < 2; i++) doppelpunkt[i] = neueBox(ziffern_feld, 0, i ? 72 : 26, ZIF_D, ZIF_D, 3);
-}
-
-// Zeigt Texte wie "4:35", "12:00" oder "AUS" zentriert an
+// Enthaltene Zeichen: 0-9 : - A U S
 static void zeigeZiffern(const char* text, uint32_t farbe) {
-  int breite = 0;
-  for (const char *p = text; *p; p++) breite += ((*p == ':') ? ZIF_D : ZIF_B) + (p[1] ? ZIF_LUECKE : 0);
-  int x = (316 - breite) / 2;
-  if (x < 0) x = 0;
-  int z = 0;
-  bool punkt = false;
-  for (const char *p = text; *p; p++) {
-    if (*p == ':') {
-      for (int i = 0; i < 2; i++) { lv_obj_set_x(doppelpunkt[i], x); flaeche(doppelpunkt[i], farbe); }
-      punkt = true;
-      x += ZIF_D + ZIF_LUECKE;
-    } else if (z < ZIF_MAX) {
-      uint8_t muster = segmentMuster(*p);
-      const int versatz[7] = { 0, ZIF_B - ZIF_D, ZIF_B - ZIF_D, 0, 0, 0, 0 };
-      for (int s = 0; s < 7; s++) {
-        sichtbar(segment[z][s], muster & (1 << s));
-        lv_obj_set_x(segment[z][s], x + versatz[s]);
-        flaeche(segment[z][s], farbe);
-      }
-      z++;
-      x += ZIF_B + ZIF_LUECKE;
-    }
-  }
-  for (; z < ZIF_MAX; z++)
-    for (int s = 0; s < 7; s++) sichtbar(segment[z][s], false);
-  for (int i = 0; i < 2; i++) sichtbar(doppelpunkt[i], punkt);
+  const lv_font_t *f = (strlen(text) >= 5) ? &schrift_zeit_mittel : &schrift_zeit_gross;
+  lv_obj_set_style_text_font(lbl_zeit, f, 0);
+  lv_obj_set_y(lbl_zeit, ZEIT_MITTE_Y - f->line_height / 2);
+  textFarbe(lbl_zeit, farbe);
+  lv_label_set_text(lbl_zeit, text);
 }
 
 static void erstelleLayout() {
@@ -484,23 +434,26 @@ static void erstelleLayout() {
   lv_obj_set_pos(lbl_zeit_titel, 10, 66);
   lv_obj_set_width(lbl_zeit_titel, 316);
   lv_obj_set_style_text_align(lbl_zeit_titel, LV_TEXT_ALIGN_CENTER, 0);
-  erstelleZiffern(10, 94);
+  lbl_zeit = neuesLabel(scr, &schrift_zeit_gross);
+  lv_obj_set_x(lbl_zeit, ZEIT_X);
+  lv_obj_set_width(lbl_zeit, ZEIT_B);
+  lv_obj_set_style_text_align(lbl_zeit, LV_TEXT_ALIGN_CENTER, 0);
 
   // Rechte Spalte: Richtung und Tempo
   lbl_pfeil = neuesLabel(scr, &lv_font_montserrat_48);
-  lv_obj_set_pos(lbl_pfeil, 336, 62);
-  lv_obj_set_width(lbl_pfeil, 138);
+  lv_obj_set_pos(lbl_pfeil, 342, 62);
+  lv_obj_set_width(lbl_pfeil, 136);
   lv_obj_set_style_text_align(lbl_pfeil, LV_TEXT_ALIGN_CENTER, 0);
   lbl_richtung = neuesLabel(scr, &lv_font_montserrat_24);
-  lv_obj_set_pos(lbl_richtung, 336, 112);
-  lv_obj_set_width(lbl_richtung, 138);
+  lv_obj_set_pos(lbl_richtung, 342, 112);
+  lv_obj_set_width(lbl_richtung, 136);
   lv_obj_set_style_text_align(lbl_richtung, LV_TEXT_ALIGN_CENTER, 0);
   lbl_tempo = neuesLabel(scr, &lv_font_montserrat_48);
-  lv_obj_set_pos(lbl_tempo, 336, 142);
-  lv_obj_set_width(lbl_tempo, 138);
+  lv_obj_set_pos(lbl_tempo, 342, 142);
+  lv_obj_set_width(lbl_tempo, 136);
   lv_obj_set_style_text_align(lbl_tempo, LV_TEXT_ALIGN_CENTER, 0);
   bar_tempo = lv_bar_create(scr);
-  lv_obj_set_pos(bar_tempo, 348, 198);
+  lv_obj_set_pos(bar_tempo, 353, 198);
   lv_obj_set_size(bar_tempo, 114, 10);
   lv_bar_set_range(bar_tempo, 0, 100);
 
@@ -615,7 +568,7 @@ static void zeichneLayout(const AnzeigeDaten &d) {
   lv_label_set_text(lbl_hinweis, "");
 
   bool betrieb = (d.zustand != Z_INFO && d.zustand != Z_SETUP);
-  lv_obj_t *teile[] = { lbl_zeit_titel, ziffern_feld, lbl_pfeil, lbl_richtung, lbl_tempo, bar_tempo, lbl_hinweis };
+  lv_obj_t *teile[] = { lbl_zeit_titel, lbl_zeit, lbl_pfeil, lbl_richtung, lbl_tempo, bar_tempo, lbl_hinweis };
   for (int i = 0; i < 7; i++) sichtbar(teile[i], betrieb);
   zeichneStrahl(d);
 

@@ -1,6 +1,6 @@
 // =====================================================================
 // Honigschleuder Steuerung - Display UI
-// Version: 0.9.0 (Display 480x320, Darstellung in eigene h-Datei ausgelagert)
+// Version: 0.9.1 (Variante 2: grosse Zeit in Montserrat)
 // =====================================================================
 
 #include <Arduino.h>
@@ -18,7 +18,7 @@
 #endif
 #include "programme.h"
 
-#define FW_VERSION "0.9.0"
+#define FW_VERSION "0.9.1"
 
 // --- TASTER PINS ---
 const int PIN_BTN_PROG  = 4;  // Gelb: Programm / Auswahl / Tempo

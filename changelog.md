@@ -5,7 +5,14 @@ Alle wichtigen Änderungen an der Benutzeroberfläche und Steuerungslogik der au
 
 ---
 
-## [v0.9.0] – Aktuell
+## [v0.9.1] – Aktuell
+### Geändert
+- **Variante 2:** Die eckigen 7-Segment-Ziffern sind durch Montserrat ersetzt (140 px, ab `10:00` 112 px). Alle Ziffern sind gleich breit, damit die Zeit nicht springt.
+- **Neue Dateien:** `schrift_zeit_gross.c` und `schrift_zeit_mittel.c` gehören in den Sketch-Ordner.
+
+---
+
+## [v0.9.0]
 ### Geändert
 - **Display 480×320** (ST7796S oder ILI9488) statt ILI9341 320×240. Treiberbibliothek ist jetzt **LovyanGFX**.
 - **Darstellung ausgelagert:** Der gesamte Grafik- und Displaycode steht in `anzeige_variante1.h` bzw. `anzeige_variante2.h`. Das Hauptprogramm übergibt nur noch die Struktur `AnzeigeDaten`. Auswahl über `ANZEIGE_VARIANTE` in `honigschleuder.ino`.
