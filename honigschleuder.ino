@@ -1,6 +1,6 @@
 // =====================================================================
 // Honigschleuder Steuerung - Display UI
-// Version: 0.7.5 (Entprellzeit 50 ms, einstellbar in programme.h)
+// Version: 0.7.6 (Bounds-Checks fuer Programme/Phasen, static_assert in programme.h)
 // =====================================================================
 
 #include <Arduino.h>
@@ -14,7 +14,7 @@
 #include "farben.h"
 #include "programme.h"
 
-#define FW_VERSION "0.7.5"
+#define FW_VERSION "0.7.6"
 
 // --- DISPLAY PINS (ESP32-S3) ---
 #define TFT_CS   10
@@ -386,6 +386,13 @@ void erstelleSplashScreen() {
   lv_obj_set_style_text_font(lbl_ver, &lv_font_montserrat_20, 0);
   lv_label_set_text_fmt(lbl_ver, "Software %s", FW_VERSION);
   lv_obj_align(lbl_ver, LV_ALIGN_BOTTOM_MID, 0, -16);
+}
+
+// Prueft, ob Modus und aktuelle Phase innerhalb der Programm-Arrays liegen.
+// Schuetzt vor Zugriffen ausserhalb von programme[] / schrittAnzahl[].
+bool phaseGueltig() {
+  return ausgewaehlterModus >= 0 && ausgewaehlterModus < ANZAHL_AUTO_PROG &&
+         aktuellerSchritt >= 0 && aktuellerSchritt < schrittAnzahl[ausgewaehlterModus];
 }
 
 // Berechnet die Gesamtdauer eines Automatikprogramms in Sekunden
@@ -779,7 +786,7 @@ void aktualisiereUI() {
 
   // Restzeit in Sekunden: Phasenzeit (Automatik) bzw. Timer-Restzeit (Handbetrieb)
   unsigned long restSek = 0;
-  if (laeuft && ausgewaehlterModus < MODUS_MANUELL) {
+  if (laeuft && ausgewaehlterModus < MODUS_MANUELL && phaseGueltig()) {
     Schritt s = programme[ausgewaehlterModus][aktuellerSchritt];
     unsigned long vergangen = (millis() - schrittStartMillis) / 1000;
     restSek = pausiert ? pauseRestSek : ((s.dauerSek > vergangen) ? (s.dauerSek - vergangen) : 0);
@@ -985,6 +992,7 @@ void aktualisiereUI() {
   }
 
   // Zustand: Automatik Laeuft oder Pausiert
+  if (!phaseGueltig()) return;   // Schutz vor Zugriff ausserhalb der Programm-Arrays
   Schritt s = programme[ausgewaehlterModus][aktuellerSchritt];
   unsigned long gesamtRest = berechneGesamtRestSek(ausgewaehlterModus, aktuellerSchritt, restSek);
 
@@ -1058,8 +1066,10 @@ void motorHardwareSetze(int drehzahlProzent, int richtung) {
 
 // Zentrale Stelle fuer die Vorgabe: Ziel-Drehzahl und -Richtung
 void motorSetze(int drehzahl, int richtung) {
+  // Ohne gueltige Richtung kein Antrieb (schuetzt vor Fehlern in programme.h)
+  if (richtung == 0) drehzahl = 0;
   motorSollDrehzahl = constrain(drehzahl, 0, 100);
-  motorSollRichtung = (motorSollDrehzahl > 0) ? richtung : 0;
+  motorSollRichtung = (motorSollDrehzahl > 0) ? (richtung > 0 ? 1 : -1) : 0;
 }
 
 // Leitet die Vorgabe aus dem Programmzustand ab (Lauf, Pause, Stopp, Ende)
@@ -1068,7 +1078,7 @@ void motorZielAusZustand() {
   int richtung = 0;
   if (laeuft) {
     if (ausgewaehlterModus < MODUS_MANUELL) {
-      if (!pausiert && aktuellerSchritt < schrittAnzahl[ausgewaehlterModus]) {
+      if (!pausiert && phaseGueltig()) {
         Schritt s = programme[ausgewaehlterModus][aktuellerSchritt];
         drehzahl = s.drehzahl;
         richtung = s.richtung;
@@ -1339,6 +1349,10 @@ void pruefeTaster() {
 }
 
 void ausfuehrenAutomatik() {
+  if (!phaseGueltig()) {   // ungueltiger Zustand (z. B. Fehler in programme.h): sicher stoppen
+    beendeLauf(false);
+    return;
+  }
   Schritt s = programme[ausgewaehlterModus][aktuellerSchritt];
   if ((millis() - schrittStartMillis) / 1000 >= s.dauerSek) {
     aktuellerSchritt++;

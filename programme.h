@@ -6,6 +6,9 @@
 #ifndef PROGRAMME_H
 #define PROGRAMME_H
 
+// Anzahl der Eintraege eines Arrays (wird vom Compiler gezaehlt)
+#define ANZAHL_EINTRAEGE(a) (sizeof(a) / sizeof((a)[0]))
+
 struct Schritt {
   int drehzahl;             // 0 bis 100 %
   int richtung;             // 0 = Pause/Auslauf, 1 = Rechts, -1 = Links
@@ -43,9 +46,14 @@ const Schritt prog3[] = {
 };
 
 // Zusammenfassung der Automatik-Programme
+// Neues Programm: oben als progN[] anlegen und hier in BEIDE Listen eintragen
+// sowie in modusNamen[] einen Namen ergaenzen. Die Anzahl der Phasen wird
+// automatisch gezaehlt, Fehler meldet der Compiler (static_assert).
 const Schritt* programme[] = { prog1, prog2, prog3 };
-const int schrittAnzahl[]  = { 6, 6, 6 };
-const int ANZAHL_AUTO_PROG = 3;
+const int schrittAnzahl[]  = { (int)ANZAHL_EINTRAEGE(prog1), (int)ANZAHL_EINTRAEGE(prog2), (int)ANZAHL_EINTRAEGE(prog3) };
+const int ANZAHL_AUTO_PROG = (int)ANZAHL_EINTRAEGE(programme);
+static_assert(ANZAHL_EINTRAEGE(schrittAnzahl) == ANZAHL_EINTRAEGE(programme),
+              "programme.h: schrittAnzahl[] und programme[] muessen gleich viele Eintraege haben");
 
 // Menue-Namen (0..2 = Automatik, 3 = Manuell, 4 = Programm-Info, 5 = Setup)
 const char* modusNamen[]   = {
@@ -56,10 +64,12 @@ const char* modusNamen[]   = {
   "5: PROG-INFO",
   "6: SETUP"
 };
-const int ANZAHL_MODI      = 6;
-const int MODUS_MANUELL    = 3;
-const int MODUS_INFO       = 4;
-const int MODUS_SETUP      = 5;
+const int ANZAHL_MODI      = (int)ANZAHL_EINTRAEGE(modusNamen);
+const int MODUS_MANUELL    = ANZAHL_AUTO_PROG;     // direkt nach den Automatik-Programmen
+const int MODUS_INFO       = MODUS_MANUELL + 1;
+const int MODUS_SETUP      = MODUS_INFO + 1;
+static_assert(ANZAHL_MODI == MODUS_SETUP + 1,
+              "programme.h: modusNamen[] passt nicht zu den Programmen (Automatik + Manuell + Info + Setup)");
 
 // =====================================================================
 // MANUELLER MODUS - hier einstellbar

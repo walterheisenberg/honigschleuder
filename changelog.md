@@ -5,7 +5,18 @@ Alle wichtigen Änderungen an der Benutzeroberfläche und Steuerungslogik der au
 
 ---
 
-## [v0.7.5] – Aktuell
+## [v0.7.6] – Aktuell
+### Hinzugefügt
+- **Fehlerschutz für `programme.h` (zur Compile-Zeit):** Die Phasenzahl der Programme (`schrittAnzahl[]`), die Anzahl der Programme (`ANZAHL_AUTO_PROG`) und die Anzahl der Menüpunkte (`ANZAHL_MODI`) werden jetzt vom Compiler gezählt statt von Hand eingetragen. `MODUS_MANUELL`, `MODUS_INFO` und `MODUS_SETUP` folgen automatisch der Zahl der Programme. Passen `programme[]`, `schrittAnzahl[]` und `modusNamen[]` nicht zusammen, bricht das Übersetzen mit einer verständlichen Meldung ab (`static_assert`), statt zur Laufzeit außerhalb der Arrays zu lesen.
+- **Schutz vor ungültigen Zuständen (zur Laufzeit):** `phaseGueltig()` prüft Modus und Phase vor jedem Zugriff auf `programme[]` (Ablaufsteuerung, Anzeige, Motor-Vorgabe). Bei einem ungültigen Zustand stoppt die Steuerung sicher mit Auslauf, statt falsche Werte zu lesen.
+- **Motor-Vorgabe abgesichert:** `motorSetze()` schaltet den Antrieb ab, wenn eine Drehzahl ohne gültige Richtung angegeben wird (z. B. Tippfehler in einem Programm). Ungültige Richtungswerte werden auf ±1 normiert.
+
+### Hinweis
+- Beim Ergänzen eines Programms in `programme.h` genügt es, `progN[]` anzulegen, es in `programme[]` und `schrittAnzahl[]` einzutragen und in `modusNamen[]` einen Namen zu ergänzen. Die Phasenzahl wird nicht mehr von Hand gezählt.
+
+---
+
+## [v0.7.5]
 ### Geändert
 - **Entprellzeit 50 ms statt 150 ms:** Mit 150 ms wurde bei normalem Tipp-Tempo nur der erste Druck erkannt, weil die Sperre auch nach dem Loslassen gilt (seit v0.5.1). Besonders `TEMPO +` fühlte sich dadurch träge an. Jetzt werden bis etwa 6 Tipps pro Sekunde zuverlässig erkannt, auch bei prellenden Tastern (bis 20 ms).
 - **Einstellbar in `programme.h`:** Die Konstante `ENTPRELL_MS` steht jetzt dort (Abschnitt `TASTER`), typisch sind 30 bis 50 ms. Prellen die Taster an der echten Hardware stärker, kann der Wert dort erhöht werden.
