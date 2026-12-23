@@ -99,6 +99,17 @@ const int MANUELL_TEMPO_WARTEZEIT_SEK = 3;
 const unsigned long ENTPRELL_MS = 50;
 
 // =====================================================================
+// SENSOR (DHT22: Temperatur und Luftfeuchte im Schleuderraum)
+// =====================================================================
+// Ab dieser relativen Luftfeuchte (in %, "ab ... aufwaerts") wird die
+// Anzeige der Feuchte gelb. Verglichen wird der angezeigte, gerundete Wert.
+const int LUFTFEUCHTE_WARNUNG_PROZENT = 60;
+
+// Abstand der Messungen in MILLISEKUNDEN. Der DHT22 braucht mindestens 2 s.
+const unsigned long SENSOR_INTERVALL_MS = 3000;
+static_assert(SENSOR_INTERVALL_MS >= 2000, "programme.h: SENSOR_INTERVALL_MS muss mindestens 2000 ms betragen (DHT22)");
+
+// =====================================================================
 // MOTOR-RAMPE (gilt fuer alle Betriebsarten)
 // =====================================================================
 // Die Drehzahl aendert sich in Schritten von RAMPE_SCHRITT_PROZENT alle

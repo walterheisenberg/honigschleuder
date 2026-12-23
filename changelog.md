@@ -5,7 +5,24 @@ Alle wichtigen Änderungen an der Benutzeroberfläche und Steuerungslogik der au
 
 ---
 
-## [v0.7.6] – Aktuell
+## [v0.8.0] – Aktuell
+### Hinzugefügt
+- **Temperatur- und Luftfeuchte-Anzeige (DHT22):** Rechts in der Fußzeile, neben dem Fortschrittsbalken, erscheinen Temperatur und relative Luftfeuchte (`22.5°C  48%`) in kleiner, gedämpfter Schrift. Der Fortschrittsbalken wird dafür um 82 px kürzer. Die Anzeige bleibt in allen Menüs sichtbar. Der DHT22 hängt mit der Datenleitung an **GPIO 15**.
+- **Gelbe Warnfarbe bei hoher Feuchte:** Ab einer Luftfeuchte von 60 % aufwärts wird der Feuchtewert gelb (Konzept Tageslicht: Bernstein). Verglichen wird der angezeigte, gerundete Wert. Die Schwelle steht in `programme.h` (`LUFTFEUCHTE_WARNUNG_PROZENT`).
+- **Neue Einstellung `DHT22 Sensor: JA/NEIN` in `6: SETUP`:** Bei `NEIN` wird nichts gelesen und nichts angezeigt, der Fortschrittsbalken hat wieder die volle Breite wie bisher. Die Einstellung wird dauerhaft gespeichert, Vorgabe ist `NEIN`.
+- **Messintervall einstellbar:** `SENSOR_INTERVALL_MS` in `programme.h` (Vorgabe 3000 ms, der DHT22 braucht mindestens 2000 ms, das prüft der Compiler).
+- **Robust bei Lesefehlern:** Einzelne Fehler werden übergangen, erst drei Fehler in Folge ersetzen die Anzeige durch `--.-°C  --%`. Nach dem ersten gültigen Wert erscheint sie wieder.
+
+### Geändert
+- **`6: SETUP` mit vier Zeilen:** Die Zeilen sind dafür etwas flacher (34 statt 42 px).
+- **Wokwi-Schaltplan (`diagramm.json`):** Neuer DHT22 (Datenleitung an GPIO 15). Bauteile und Leitungen sind neu angeordnet, damit keine Leitung Display, Taster, Buzzer oder DHT22 verdeckt.
+
+### Hinweis
+- **Benötigte Bibliothek:** `DHT sensor library` von Adafruit (dazu `Adafruit Unified Sensor`). In Wokwi in `libraries.txt` ergänzen.
+
+---
+
+## [v0.7.6]
 ### Hinzugefügt
 - **Fehlerschutz für `programme.h` (zur Compile-Zeit):** Die Phasenzahl der Programme (`schrittAnzahl[]`), die Anzahl der Programme (`ANZAHL_AUTO_PROG`) und die Anzahl der Menüpunkte (`ANZAHL_MODI`) werden jetzt vom Compiler gezählt statt von Hand eingetragen. `MODUS_MANUELL`, `MODUS_INFO` und `MODUS_SETUP` folgen automatisch der Zahl der Programme. Passen `programme[]`, `schrittAnzahl[]` und `modusNamen[]` nicht zusammen, bricht das Übersetzen mit einer verständlichen Meldung ab (`static_assert`), statt zur Laufzeit außerhalb der Arrays zu lesen.
 - **Schutz vor ungültigen Zuständen (zur Laufzeit):** `phaseGueltig()` prüft Modus und Phase vor jedem Zugriff auf `programme[]` (Ablaufsteuerung, Anzeige, Motor-Vorgabe). Bei einem ungültigen Zustand stoppt die Steuerung sicher mit Auslauf, statt falsche Werte zu lesen.

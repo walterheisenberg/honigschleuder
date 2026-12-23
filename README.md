@@ -2,7 +2,7 @@
 
 Moderne, gut ablesbare Benutzeroberfläche und Ablaufsteuerung für eine **Selbstwende-Honigschleuder** auf Basis eines **ESP32-S3** und eines **320×240 ILI9341-Farbdisplays** (LVGL 9) – entwickelt für die **Imkerei Lindlein**.
 
-Aktuelle Version: **`v0.7.6`** (siehe [`changelog.md`](changelog.md))
+Aktuelle Version: **`v0.8.0`** (siehe [`changelog.md`](changelog.md))
 
 ---
 
@@ -35,6 +35,10 @@ Aktuelle Version: **`v0.7.6`** (siehe [`changelog.md`](changelog.md))
 * **Kontraststarke Fernablesbarkeit:**
   * Großer Drehzahl-Tacho (`Arc`), extra große `48px`-Restzeitanzeige, Phasen-Restzeit unter dem Tacho, große Richtungspfeile und farbige Softkey-Anzeigen am unteren Bildschirmrand.
   * Zwei umschaltbare Farbkonzepte in `farben.h` (**Tageslicht / E-Ink** und **Industrie-Ampel**), im Betrieb über `6: SETUP` wählbar.
+* **Raumluft-Anzeige (DHT22, optional):**
+  * Temperatur und relative Luftfeuchte rechts in der Fußzeile, in allen Menüs sichtbar.
+  * Ab 60 % Luftfeuchte wird der Feuchtewert gelb (Schwelle in `programme.h` einstellbar).
+  * Ein- und ausschaltbar in `6: SETUP` (`DHT22 Sensor: JA/NEIN`). Bei `NEIN` wird nichts angezeigt.
 * **Startbildschirm (Splash-Screen):**
   * Automatisch im Speicher generierte Honigwaben-Grafik mit Imkerei-Logo und ausgelesener Firmware-Version.
 
@@ -63,6 +67,14 @@ Aktuelle Version: **`v0.7.6`** (siehe [`changelog.md`](changelog.md))
 | Taster 2 | Grün | GPIO 5 | Start / Pause / Weiter / Untermenü öffnen / Seite runter / Setup-Wert ändern |
 | Taster 3 | Rot | GPIO 6 | Sofort-Stopp / Abbruch / Zurück / Seite hoch |
 
+### Temperatur-/Feuchtesensor (optional)
+
+| Bauteil | ESP32-S3 GPIO | Beschreibung |
+| :--- | :---: | :--- |
+| DHT22 (Datenleitung) | GPIO 15 | VCC an 3V3, GND an GND. Bei einem blanken DHT22 (ohne Platine) einen Pull-up von 10 kΩ zwischen Datenleitung und 3V3 vorsehen. |
+
+Benötigte Bibliothek: **DHT sensor library** von Adafruit (dazu Adafruit Unified Sensor).
+
 ### Signalgeber
 
 | Bauteil | ESP32-S3 GPIO | Beschreibung |
@@ -76,7 +88,7 @@ Aktuelle Version: **`v0.7.6`** (siehe [`changelog.md`](changelog.md))
 ```text
 honigschleuder/
 ├── honigschleuder.ino   # Hauptprogramm (UI-Aufbau, Taster-Logik, Ablaufsteuerung, Buzzer, Setup)
-├── programme.h          # Schleuderprogramme (Phasen, Drehzahlen, Zeiten), Hand-Stufen (%), Timer-Laufzeiten (s), Countdown (s), Entprellzeit, Motor-Rampe, Menünamen
+├── programme.h          # Schleuderprogramme (Phasen, Drehzahlen, Zeiten), Hand-Stufen (%), Timer-Laufzeiten (s), Countdown (s), Entprellzeit, Sensor (Warnschwelle, Intervall), Motor-Rampe, Menünamen
 ├── farben.h             # Farbkonzepte (Konzept 1: Tageslicht, Konzept 2: Industrie-Ampel)
 ├── lv_conf.h            # Optimierte LVGL-9-Konfiguration (Schriften & aktive Widgets)
 ├── diagram.json         # Wokwi-Schaltplan für Simulation
@@ -115,7 +127,7 @@ honigschleuder/
 ### 4. Einstellungen (6: SETUP)
 
 * **Grün (OEFFNEN):** Öffnet die Einstellungen, die erste Zeile ist markiert.
-* **Gelb (ZEILE):** Springt zur nächsten Zeile (Farbkonzept → Ton Tastendruck → Ton Programmende).
+* **Gelb (ZEILE):** Springt zur nächsten Zeile (Farbkonzept → Ton Tastendruck → Ton Programmende → DHT22 Sensor).
 * **Grün (AENDERN):** Ändert den Wert der markierten Zeile. Das Farbkonzept wechselt sofort, alle Werte werden dauerhaft gespeichert.
 * **Rot (ZURUECK):** Schließt die Einstellungen.
 
@@ -142,4 +154,4 @@ Die Tonhöhen lassen sich im Sketch am Anfang des Buzzer-Blocks ändern (`TON_�
 
 ## Wokwi-Simulation
 
-Für den Buzzer in `diagram.json` ein `wokwi-buzzer` ergänzen: Pin `1` an GND, Pin `2` an `GPIO 7`.
+Die mitgelieferte `diagramm.json` enthält Buzzer (Pin `1` an GND, Pin `2` an GPIO 7) und DHT22 (Datenleitung an GPIO 15). In Wokwi in `libraries.txt` die Zeile `DHT sensor library` ergänzen.

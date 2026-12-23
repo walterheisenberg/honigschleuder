@@ -1,6 +1,6 @@
 // =====================================================================
 // Honigschleuder Steuerung - Display UI
-// Version: 0.7.6 (Bounds-Checks fuer Programme/Phasen, static_assert in programme.h)
+// Version: 0.8.0 (DHT22: Temperatur und Luftfeuchte in der Fusszeile)
 // =====================================================================
 
 #include <Arduino.h>
@@ -9,12 +9,13 @@
 #include <Adafruit_ILI9341.h>
 #include <lvgl.h>
 #include <Preferences.h>
+#include <DHT.h>          // Bibliothek "DHT sensor library" (Adafruit)
 
 // Eigene Konfigurationsdateien einbinden
 #include "farben.h"
 #include "programme.h"
 
-#define FW_VERSION "0.7.6"
+#define FW_VERSION "0.8.0"
 
 // --- DISPLAY PINS (ESP32-S3) ---
 #define TFT_CS   10
@@ -38,6 +39,9 @@ const int PIN_BTN_STOPP = 6;  // Rot:  Stopp / Zurueck / Seite Hoch
 
 // --- BUZZER (passiver Piezo gegen GND) ---
 const int PIN_BUZZER = 7;
+
+// --- Temperatur-/Feuchtesensor DHT22 (Datenleitung) ---
+const int PIN_DHT = 15;
 
 FarbSchema aktFarben;
 
@@ -71,11 +75,12 @@ bool auslaufAktiv = false;
 unsigned long auslaufEnde = 0;    // millis()-Zeitpunkt, an dem der Auslauf endet
 
 // SETUP-Menue (Menuepunkt 6)
-const int SETUP_ZEILEN = 3;
+const int SETUP_ZEILEN = 4;
 bool setupUntermenue = false;
 int setupZeile = 0;
 bool tonTaste = true;             // Ton beim Tastendruck
 bool tonEnde  = true;             // Ton am Programmende / Timer-Ende
+bool sensorAktiv = false;         // DHT22 vorhanden: Temperatur und Feuchte anzeigen
 
 // Programm-Info Scroll-Position (Seitenweise: 8 Zeilen pro Seite)
 const int INFO_SEITEN_ZEILEN = 8;
@@ -137,6 +142,8 @@ lv_obj_t *setup_wert[SETUP_ZEILEN];
 
 // Fortschrittsbalken & Softkeys
 lv_obj_t *bar_progress;
+lv_obj_t *lbl_sensor_temp;   // Fusszeile: Temperatur
+lv_obj_t *lbl_sensor_hum;    // Fusszeile: Luftfeuchte
 lv_obj_t *btn_ui_gelb;
 lv_obj_t *lbl_ui_gelb;
 lv_obj_t *btn_ui_gruen;
@@ -291,6 +298,7 @@ void ladeEinstellungen() {
   farbKonzept = prefs.getUChar("farbe", 1);
   tonTaste = prefs.getBool("tonTaste", true);
   tonEnde = prefs.getBool("tonEnde", true);
+  sensorAktiv = prefs.getBool("dht", false);
   prefs.end();
   if (farbKonzept != 1 && farbKonzept != 2) farbKonzept = 1;
 }
@@ -300,6 +308,7 @@ void speichereEinstellungen() {
   prefs.putUChar("farbe", (uint8_t)farbKonzept);
   prefs.putBool("tonTaste", tonTaste);
   prefs.putBool("tonEnde", tonEnde);
+  prefs.putBool("dht", sensorAktiv);
   prefs.end();
 }
 
@@ -569,11 +578,12 @@ void setzeAnsicht(int ansicht) {
 
 // Zeichnet die drei Zeilen des SETUP-Menues (markierte Zeile nur im geoeffneten Untermenue)
 void zeichneSetupZeilen() {
-  const char* namen[SETUP_ZEILEN] = { "Farbkonzept", "Ton Tastendruck", "Ton Programmende" };
+  const char* namen[SETUP_ZEILEN] = { "Farbkonzept", "Ton Tastendruck", "Ton Programmende", "DHT22 Sensor" };
   const char* werte[SETUP_ZEILEN] = {
     (farbKonzept == 1) ? "Tageslicht" : "Ampel",
     tonTaste ? "EIN" : "AUS",
-    tonEnde  ? "EIN" : "AUS"
+    tonEnde  ? "EIN" : "AUS",
+    sensorAktiv ? "JA" : "NEIN"
   };
   for (int i = 0; i < SETUP_ZEILEN; i++) {
     bool markiert = setupUntermenue && (i == setupZeile);
@@ -705,8 +715,8 @@ void erstelleUI() {
 
   for (int i = 0; i < SETUP_ZEILEN; i++) {
     setup_row[i] = lv_obj_create(card_setup);
-    lv_obj_set_size(setup_row[i], 288, 42);
-    lv_obj_align(setup_row[i], LV_ALIGN_TOP_LEFT, 0, i * 47);
+    lv_obj_set_size(setup_row[i], 288, 34);
+    lv_obj_align(setup_row[i], LV_ALIGN_TOP_LEFT, 0, i * 37);
     lv_obj_set_style_radius(setup_row[i], 6, 0);
     lv_obj_set_style_border_width(setup_row[i], 0, 0);
     lv_obj_set_style_pad_all(setup_row[i], 0, 0);
@@ -724,8 +734,17 @@ void erstelleUI() {
   // 4. Fortschrittsbalken ueber den Softkeys
   bar_progress = lv_bar_create(scr);
   lv_obj_set_size(bar_progress, 308, 11);
-  lv_obj_align(bar_progress, LV_ALIGN_BOTTOM_MID, 0, -34);
+  lv_obj_align(bar_progress, LV_ALIGN_BOTTOM_LEFT, 6, -34);
   lv_bar_set_range(bar_progress, 0, 100);
+
+  // Sensor-Werte in der Fusszeile, rechts neben dem Fortschrittsbalken (nur mit DHT22 = JA)
+  lbl_sensor_hum = lv_label_create(scr);
+  lv_obj_set_style_text_font(lbl_sensor_hum, &lv_font_montserrat_12, 0);
+  lv_obj_align(lbl_sensor_hum, LV_ALIGN_BOTTOM_RIGHT, -6, -33);
+  lv_obj_add_flag(lbl_sensor_hum, LV_OBJ_FLAG_HIDDEN);
+  lbl_sensor_temp = lv_label_create(scr);
+  lv_obj_set_style_text_font(lbl_sensor_temp, &lv_font_montserrat_12, 0);
+  lv_obj_add_flag(lbl_sensor_temp, LV_OBJ_FLAG_HIDDEN);
 
   // 5. Drei farbige Softkey-Buttons ganz unten
   btn_ui_gelb  = erstelleSoftkey(scr,   6, 0xFACC15, 0x111827, &lbl_ui_gelb);
@@ -1188,10 +1207,123 @@ void aendereSetupWert() {
     farbKonzept = (farbKonzept == 1) ? 2 : 1;
   } else if (setupZeile == 1) {
     tonTaste = !tonTaste;
-  } else {
+  } else if (setupZeile == 2) {
     tonEnde = !tonEnde;
+  } else {
+    sensorAktiv = !sensorAktiv;
   }
   speichereEinstellungen();
+}
+
+// =====================================================================
+// SENSOR (DHT22): Temperatur und Luftfeuchte im Schleuderraum
+// Anzeige rechts in der Fusszeile, nur wenn in SETUP "DHT22 Sensor: JA".
+// Die Luftfeuchte wird ab LUFTFEUCHTE_WARNUNG_PROZENT (programme.h) gelb.
+// =====================================================================
+DHT dht(PIN_DHT, DHT22);
+float sensorTemp = 0;
+float sensorFeuchte = 0;
+bool sensorGueltig = false;          // true = aktuelle Messwerte vorhanden
+unsigned long sensorLetzteLesung = 0;
+int sensorFehler = 0;                // aufeinanderfolgende Lesefehler
+const int SENSOR_MAX_FEHLER = 3;     // erst danach wird "--" angezeigt
+
+void initSensor() {
+  dht.begin();
+  sensorLetzteLesung = millis();
+}
+
+// Liest alle SENSOR_INTERVALL_MS einmal. Einzelne Lesefehler werden
+// uebergangen, erst SENSOR_MAX_FEHLER Fehler in Folge loeschen die Anzeige.
+void sensorUpdate() {
+  static bool warAktiv = false;
+  if (!sensorAktiv) {
+    sensorGueltig = false;
+    sensorFehler = 0;
+    warAktiv = false;
+    return;
+  }
+  unsigned long jetzt = millis();
+  if (warAktiv && jetzt - sensorLetzteLesung < SENSOR_INTERVALL_MS) return;
+  warAktiv = true;
+  sensorLetzteLesung = jetzt;
+
+  float t = dht.readTemperature();
+  float h = dht.readHumidity();
+  if (isnan(t) || isnan(h)) {
+    if (++sensorFehler >= SENSOR_MAX_FEHLER) sensorGueltig = false;
+  } else {
+    sensorTemp = t;
+    sensorFeuchte = h;
+    sensorGueltig = true;
+    sensorFehler = 0;
+  }
+}
+
+// Erzeugt die Anzeigetexte. warnung = gerundete Feuchte >= Schwelle.
+void sensorTexte(bool gueltig, float t, float h, char* tempText, size_t tempGroesse,
+                 char* feuchteText, size_t feuchteGroesse, bool* warnung) {
+  if (!gueltig) {
+    snprintf(tempText, tempGroesse, "--.-\xC2\xB0" "C");
+    snprintf(feuchteText, feuchteGroesse, "--%%");
+    *warnung = false;
+    return;
+  }
+  int t10 = (int)lroundf(t * 10.0f);
+  int tabs = (t10 < 0) ? -t10 : t10;
+  snprintf(tempText, tempGroesse, "%s%d.%d\xC2\xB0" "C", (t10 < 0) ? "-" : "", tabs / 10, tabs % 10);
+  int feuchte = (int)lroundf(h);
+  snprintf(feuchteText, feuchteGroesse, "%d%%", feuchte);
+  *warnung = (feuchte >= LUFTFEUCHTE_WARNUNG_PROZENT);
+}
+
+// Zeigt die Werte in der Fusszeile (nur bei Aenderung) und kuerzt dafuer den Balken
+void aktualisiereSensorAnzeige() {
+  static bool angezeigt = false;
+  static char letzteTemp[16] = "";
+  static char letzteFeuchte[8] = "";
+  static bool letzteWarnung = false;
+  static int letztesKonzept = -1;
+
+  if (!sensorAktiv) {
+    if (angezeigt) {
+      lv_obj_add_flag(lbl_sensor_temp, LV_OBJ_FLAG_HIDDEN);
+      lv_obj_add_flag(lbl_sensor_hum, LV_OBJ_FLAG_HIDDEN);
+      lv_obj_set_width(bar_progress, 308);
+      angezeigt = false;
+    }
+    return;
+  }
+
+  char tempText[16];
+  char feuchteText[8];
+  bool warnung = false;
+  sensorTexte(sensorGueltig, sensorTemp, sensorFeuchte, tempText, sizeof(tempText),
+              feuchteText, sizeof(feuchteText), &warnung);
+
+  if (angezeigt && strcmp(tempText, letzteTemp) == 0 && strcmp(feuchteText, letzteFeuchte) == 0 &&
+      warnung == letzteWarnung && farbKonzept == letztesKonzept) {
+    return;
+  }
+  snprintf(letzteTemp, sizeof(letzteTemp), "%s", tempText);
+  snprintf(letzteFeuchte, sizeof(letzteFeuchte), "%s", feuchteText);
+  letzteWarnung = warnung;
+  letztesKonzept = farbKonzept;
+
+  if (!angezeigt) {
+    lv_obj_set_width(bar_progress, 226);   // Platz fuer die Werte rechts neben dem Balken
+    lv_obj_remove_flag(lbl_sensor_temp, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_remove_flag(lbl_sensor_hum, LV_OBJ_FLAG_HIDDEN);
+    angezeigt = true;
+  }
+
+  lv_label_set_text(lbl_sensor_temp, tempText);
+  lv_label_set_text(lbl_sensor_hum, feuchteText);
+  lv_obj_set_style_text_color(lbl_sensor_temp, lv_color_hex(aktFarben.textMuted), 0);
+  lv_obj_set_style_text_color(lbl_sensor_hum, lv_color_hex(warnung ? aktFarben.arcPause : aktFarben.textMuted), 0);
+  lv_obj_align(lbl_sensor_hum, LV_ALIGN_BOTTOM_RIGHT, -6, -33);
+  lv_obj_update_layout(lbl_sensor_hum);
+  lv_obj_align_to(lbl_sensor_temp, lbl_sensor_hum, LV_ALIGN_OUT_LEFT_MID, -8, 0);
 }
 
 // Liest einen Taster und setzt gedrueckt / losgelassen / unten fuer diesen Durchlauf.
@@ -1371,6 +1503,7 @@ void setup() {
 
   ladeEinstellungen();
   initBuzzer();
+  initSensor();
 
   SPI.begin(TFT_SCK, TFT_MISO, TFT_MOSI, TFT_CS);
   tft.begin(40000000);
@@ -1417,11 +1550,13 @@ void loop() {
   motorZielAusZustand();
   motorUpdate();
   buzzerUpdate();
+  sensorUpdate();
 
   static unsigned long lastUI = 0;
   if (millis() - lastUI >= 100) {
     lastUI = millis();
     aktualisiereUI();
+    aktualisiereSensorAnzeige();
   }
 
   lv_timer_handler();
